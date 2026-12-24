@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+<defs>
+<radialGradient id="glow" cx="78%" cy="8%" r="75%"><stop offset="0%" stop-color="#ffb35c" stop-opacity=".95"/><stop offset="35%" stop-color="#c75b16" stop-opacity=".55"/><stop offset="100%" stop-color="#120d0a" stop-opacity="0"/></radialGradient>
+<linearGradient id="beam" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ffd9a0" stop-opacity=".85"/><stop offset="100%" stop-color="#ff8a2a" stop-opacity="0"/></linearGradient>
+<linearGradient id="wood" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#b06a30"/><stop offset=".55%" stop-color="#7d421d"/><stop offset="100%" stop-color="#2c160b"/></linearGradient>
+<linearGradient id="floor" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#2a1a10"/><stop offset="100%" stop-color="#0d0906"/></linearGradient>
+</defs>
+<rect width="1600" height="900" fill="#17100b"/>
+<rect width="1600" height="900" fill="url(#glow)"/>
+<polygon points="1250,0 1420,0 980,900 620,900" fill="url(#beam)" opacity=".68"/>
+<polygon points="1330,0 1390,0 1080,900 900,900" fill="url(#beam)" opacity=".6"/>
+<rect y="760" width="1600" height="140" fill="url(#floor)"/>
+<ellipse cx="1080" cy="790" rx="430" ry="46" fill="#ff9a3d" opacity=".18"/>
+<!-- microfono -->
+<g stroke="#0a0705" stroke-linecap="round">
+<line x1="1245" y1="300" x2="1180" y2="790" stroke-width="14"/>
+<line x1="1180" y1="790" x2="1085" y2="845" stroke-width="12"/>
+<line x1="1180" y1="790" x2="1285" y2="845" stroke-width="12"/>
+<line x1="1245" y1="300" x2="1320" y2="235" stroke-width="12"/>
+</g>
+<g transform="rotate(38 1350 210)">
+<rect x="1322" y="120" width="56" height="150" rx="28" fill="#2e2016" stroke="#e8ac66" stroke-width="3"/>
+<path d="M1328 150h44M1328 175h44M1328 200h44M1328 225h44" stroke="#8a6a4a" stroke-width="4"/>
+</g>
+<!-- chitarra acustica su supporto -->
+<g>
+<path d="M1010 800 L930 875 M1010 800 L1100 875 M1010 800 L1010 700" stroke="#0a0705" stroke-width="13" stroke-linecap="round"/>
+<g transform="rotate(-24 1010 560)">
+<path d="M1010 385 C930 385 885 445 900 505 C875 545 880 635 955 680 C1035 728 1145 690 1165 600 C1178 540 1145 500 1115 470 C1125 415 1085 385 1010 385 Z" fill="url(#wood)" stroke="#f0b26a" stroke-width="5"/>
+<circle cx="1028" cy="545" r="62" fill="#140b06" stroke="#e0aa66" stroke-width="5"/>
+<circle cx="1028" cy="545" r="78" fill="none" stroke="#a66a33" stroke-width="3" opacity=".7"/>
+<rect x="1002" y="640" width="95" height="20" rx="6" fill="#1c110a"/>
+<rect x="1008" y="120" width="42" height="300" fill="#3a2112"/>
+<path d="M1008 160h42M1008 205h42M1008 250h42M1008 295h42M1008 340h42M1008 385h42" stroke="#c9a06a" stroke-width="3"/>
+<path d="M1014 120 L1018 650 M1029 120 L1029 650 M1044 120 L1040 650" stroke="#f3d9ae" stroke-width="2" opacity=".8"/>
+<path d="M1002 128 L990 40 Q1029 12 1068 40 L1056 128 Z" fill="#2c1a0e" stroke="#c98a4b" stroke-width="3"/>
+<circle cx="1002" cy="70" r="8" fill="#d9b078"/><circle cx="1056" cy="70" r="8" fill="#d9b078"/><circle cx="1002" cy="105" r="8" fill="#d9b078"/><circle cx="1056" cy="105" r="8" fill="#d9b078"/>
+</g>
+</g>
+<g fill="#ffd9a0"><circle cx="420" cy="150" r="3" opacity=".7"/><circle cx="700" cy="90" r="2.5" opacity=".6"/><circle cx="1450" cy="180" r="3" opacity=".8"/><circle cx="1180" cy="120" r="2" opacity=".7"/><circle cx="250" cy="300" r="2" opacity=".5"/></g>
+</svg>

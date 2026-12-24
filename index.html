@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="it" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Canzoniere di Lalo</title>
+<meta name="description" content="Il canzoniere di Lalo: testi e accordi per chitarra, senza login.">
+<link rel="preconnect" href="https://api.fontshare.com">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=boska@500,700,500i,700i&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=20261224-1746">
+</head>
+<body>
+<div class="glow glow-a" aria-hidden="true"></div>
+<div class="glow glow-b" aria-hidden="true"></div>
+
+<header class="navwrap">
+  <nav class="nav" aria-label="Principale">
+    <button class="brand" id="brandBtn" aria-label="Canzoniere di Lalo, vai ai brani">
+      <span class="brand-note" aria-hidden="true">♪</span>
+      <span class="brand-name">Canzoniere <em>di Lalo</em></span>
+    </button>
+    <div class="navlinks" role="tablist">
+      <button data-view="brani" class="navlink active" role="tab" aria-selected="true">Brani</button>
+      <button data-view="preferiti" class="navlink" role="tab" aria-selected="false">Preferiti</button>
+      <button data-view="scalette" class="navlink" role="tab" aria-selected="false">Scalette</button>
+      <button data-view="strumenti" class="navlink" role="tab" aria-selected="false">Strumenti</button>
+    </div>
+  </nav>
+</header>
+
+<main id="scroller">
+ <div class="container">
+
+  <!-- ============ BRANI ============ -->
+  <section id="homeView">
+    <div class="hero">
+      <div class="hero-beam" aria-hidden="true"></div>
+      <div class="hero-main">
+        <p class="eyebrow">— IL CANZONIERE DI LALO</p>
+        <h1 class="hero-title"><span id="heroCount">825</span> brani,<br><em>una chitarra.</em></h1>
+        <p class="hero-sub">Testi e accordi pronti da suonare e trasporre, sotto la luce calda del palco. Cerca un titolo, un artista o una parola del testo.</p>
+        <form class="searchpill" id="searchForm">
+          <span class="lens" aria-hidden="true">⌕</span>
+          <input id="search" type="text" inputmode="search" enterkeyhint="search" placeholder="Titolo, artista o testo" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Cerca titolo, artista o testo">
+          <button type="button" id="clearSearch" class="clearx hidden" aria-label="Cancella ricerca">×</button>
+          <button type="submit" class="searchbtn">Cerca</button>
+        </form>
+        <div class="herostats">
+          <div><strong id="statSongs">825</strong><span>BRANI CON ACCORDI</span></div>
+          <div><strong id="statArtists">94</strong><span>ARTISTI</span></div>
+          <div><strong id="statFavs">0</strong><span>PREFERITI</span></div>
+        </div>
+      </div>
+      <aside class="capodemo" aria-label="Prova il capotasto">
+        <p class="eyebrow small">PROVALO</p>
+        <h2>Capotasto</h2>
+        <p>Trasponi questo giro di accordi, come dentro ogni brano.</p>
+        <div class="demo-chords" id="demoChords"></div>
+        <div class="demo-controls">
+          <button id="demoDown" class="roundbtn" aria-label="Abbassa di un semitono">−</button>
+          <span id="demoLabel">Tonalità originale</span>
+          <button id="demoUp" class="roundbtn" aria-label="Alza di un semitono">+</button>
+        </div>
+      </aside>
+      <div class="marquee" aria-hidden="true"><div class="marquee-track" id="marqueeTrack"></div></div>
+    </div>
+
+    <section class="featured" aria-label="Artisti in evidenza">
+      <div class="section-head">
+        <h2>Artisti <em>in evidenza</em></h2>
+        <p>Tocca un nome per vedere i suoi brani.</p>
+      </div>
+      <div class="featured-grid" id="featuredGrid"></div>
+    </section>
+
+    <section class="elenco" aria-label="Elenco brani">
+      <aside class="filters" aria-label="Filtri">
+        <h3>Artisti</h3>
+        <div class="pillwrap" id="artistPills"></div>
+        <select id="artistFilter" aria-label="Tutti gli artisti"><option value="">Tutti gli artisti</option></select>
+        <div class="strings" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <h3>Tonalità</h3>
+        <div class="pillwrap mono" id="keyPills"></div>
+        <select id="keyFilter" class="hidden" aria-label="Tonalità"><option value="">Tutte</option></select>
+        <div class="strings" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <h3>Scaletta</h3>
+        <select id="setlistSelect" aria-label="Scaletta"><option value="">Tutte le canzoni</option></select>
+        <button id="newSetlist" class="chip">+ Scaletta</button>
+        <button id="recentBtn" class="chip" aria-pressed="false">Recenti</button>
+      </aside>
+      <div class="listcol">
+        <div class="section-head">
+          <h2 id="listTitle">Tutti i brani</h2>
+          <p><span id="count" class="count"></span> · <button id="clearFilters" class="textbtn">Togli ricerca e filtri</button></p>
+        </div>
+        <ul id="songList" class="songlist"></ul>
+        <p id="empty" class="empty hidden">Nessuna canzone trovata.</p>
+        <div id="loadError" class="empty hidden" role="alert">
+          <p>Non sono riuscito a caricare i brani. Controlla la connessione e riprova.</p>
+          <button id="retryLoad" class="searchbtn" type="button">Riprova</button>
+        </div>
+        <button id="moreBtn" class="morebtn hidden"></button>
+      </div>
+    </section>
+  </section>
+
+  <!-- ============ SCALETTE ============ -->
+  <section id="setlistsView" class="hidden">
+    <div class="section-head"><h2>Le tue <em>scalette</em></h2><p>Salvate in questo browser.</p></div>
+    <div id="setlistsBox"></div>
+    <button id="newSetlist2" class="searchbtn">+ Nuova scaletta</button>
+  </section>
+
+  <!-- ============ STRUMENTI ============ -->
+  <section id="toolsView" class="hidden">
+    <div class="section-head"><h2><em>Strumenti</em></h2><p>Impostazioni di lettura, salvate in questo browser.</p></div>
+    <div class="toolpanel">
+      <h3>Tema</h3>
+      <div class="segmented" id="themeSeg">
+        <button data-theme-val="dark">Scuro palco</button>
+        <button data-theme-val="light">Chiaro</button>
+      </div>
+      <h3>Dimensione testo</h3>
+      <div class="toolrow">
+        <button id="fontDownT" class="roundbtn">A−</button>
+        <span id="fontLabelT">100%</span>
+        <button id="fontUpT" class="roundbtn">A+</button>
+      </div>
+      <h3>Notazione accordi</h3>
+      <div class="segmented" id="notationSeg">
+        <button data-notation="orig">Originale</button>
+        <button data-notation="it">IT</button>
+        <button data-notation="en">EN</button>
+      </div>
+      <p class="toolnote">Preferiti, scalette e modifiche ai testi restano salvati in questo browser, su questo dispositivo.</p>
+    </div>
+  </section>
+
+  <!-- ============ BRANO ============ -->
+  <section id="songView" class="hidden">
+    <div class="songactions">
+      <button id="backBtn" class="chip">‹ Indice</button>
+      <button id="favBtn" class="chip" aria-pressed="false">☆ Preferiti</button>
+      <button id="addSetlistBtn" class="chip">+ Scaletta</button>
+      <button id="printBtn" class="chip">Stampa</button>
+      <button id="editBtn" class="chip">Modifica testo</button>
+    </div>
+    <div class="songhero">
+      <p class="eyebrow" id="songArtist"></p>
+      <h2 id="songTitle"></h2>
+      <p class="songmeta" id="songMeta"></p>
+      <div class="glasspills">
+        <span class="glasspill">Trasposizione <strong id="pillTrans">originale</strong></span>
+        <span class="glasspill">Capotasto <strong id="pillCapo">niente</strong></span>
+      </div>
+    </div>
+
+    <div class="songlayout">
+      <aside class="songtools" aria-label="Strumenti brano">
+        <div class="toolpanel">
+          <h3>Trasponi</h3>
+          <div class="toolrow big">
+            <button id="transDown" class="roundbtn big" aria-label="Abbassa di un semitono">−</button>
+            <span id="transLabel">Tonalità originale</span>
+            <button id="transUp" class="roundbtn big" aria-label="Alza di un semitono">+</button>
+          </div>
+          <button id="transReset" class="chip">Torna all'originale</button>
+        </div>
+        <div class="toolpanel">
+          <h3>Capotasto</h3>
+          <div class="pillwrap" id="capoPills"></div>
+          <p class="toolnote" id="capoInfo"></p>
+        </div>
+        <div class="toolpanel">
+          <h3>Lettura</h3>
+          <div class="toolrow">
+            <button id="fontDown" class="roundbtn">A−</button>
+            <span id="fontLabel">100%</span>
+            <button id="fontUp" class="roundbtn">A+</button>
+          </div>
+          <div class="segmented" id="colSeg">
+            <button data-cols="2">Due colonne</button>
+            <button data-cols="1">Una colonna</button>
+          </div>
+          <div class="segmented" id="notationSeg2">
+            <button data-notation="orig">Originale</button>
+            <button data-notation="it">IT</button>
+            <button data-notation="en">EN</button>
+          </div>
+          <select id="notation" class="hidden" aria-label="Notazione accordi">
+            <option value="orig">Notazione originale</option>
+            <option value="it">Italiano (Do Re Mi)</option>
+            <option value="en">Internazionale (C D E)</option>
+          </select>
+        </div>
+        <div class="toolpanel">
+          <h3>Accordi da suonare</h3>
+          <div class="pillwrap mono" id="chordPills"></div>
+        </div>
+      </aside>
+      <article class="sheet">
+        <div class="strings" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div id="songBody" class="songbody"></div>
+        <div class="strings" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      </article>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <div class="strings" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <p><span id="footCount">825</span> brani, <em>una chitarra.</em></p>
+  </footer>
+ </div>
+</main>
+
+<div id="scrollbar" aria-hidden="true"><div id="scrollThumb"></div></div>
+
+<div id="scrollControls" class="scrollcontrols hidden">
+  <button id="scrollBtn" class="scrollbtn">▶ Scorri</button>
+  <label>Velocità <input id="scrollSpeed" type="range" min="5" max="80" value="28"> <span id="speedVal">28 px/s</span></label>
+  <span id="barTitle" class="bartitle"></span>
+  <button id="topBtn" class="chip">In cima</button>
+</div>
+
+<div id="editModal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Modifica testo">
+  <div class="modal-card">
+    <h3>Modifica testo</h3>
+    <p class="toolnote">La modifica resta salvata in questo browser. Gli accordi vanno tra parentesi quadre prima della parola: [Do]parola.</p>
+    <textarea id="editArea" rows="16" spellcheck="false"></textarea>
+    <div class="toolrow">
+      <button id="editSave" class="searchbtn">Salva</button>
+      <button id="editReset" class="chip">Ripristina originale</button>
+      <button id="editCancel" class="chip">Annulla</button>
+    </div>
+  </div>
+</div>
+
+<script src="app.js?v=20261224-1746"></script>
+</body>
+</html>
