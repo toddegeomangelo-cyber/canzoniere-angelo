@@ -355,3 +355,12 @@ html[data-theme="light"] .glow{opacity:.35}
   opacity:0;visibility:hidden;pointer-events:none;
   transform:translate(-50%,.9rem);
 }
+
+/* Triadi */
+.triadi-actions{display:flex;align-items:center;gap:1rem;flex-wrap:wrap;margin:0 0 1.4rem}
+.triadi-pdf{text-decoration:none;display:inline-block}
+.triadi-page{margin:0 0 2rem;background:var(--surface);border:1px solid var(--border);border-radius:26px;padding:1rem}
+.triadi-page figcaption{font-weight:700;font-size:1.1rem;margin:.2rem .2rem .8rem;display:flex;align-items:center;gap:.55rem}
+.triadi-dot{width:1rem;height:1rem;border-radius:50%;display:inline-block;border:2px solid rgba(0,0,0,.25)}
+.triadi-dot.blu{background:#2f6fed}.triadi-dot.rosso{background:#e5484d}.triadi-dot.giallo{background:#f2b705}
+.triadi-page img{width:100%;height:auto;display:block;border-radius:14px}

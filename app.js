@@ -227,6 +227,7 @@ function showView(v) {
   $("homeView").classList.toggle("hidden", !(v === "brani" || v === "preferiti"));
   $("setlistsView").classList.toggle("hidden", v !== "scalette");
   $("toolsView").classList.toggle("hidden", v !== "strumenti");
+  $("triadiView").classList.toggle("hidden", v !== "triadi");
   $("songView").classList.add("hidden");
   $("scrollControls").classList.add("hidden");
   stopScroll();
@@ -449,6 +450,7 @@ function openSong(id, push) {
   $("homeView").classList.add("hidden");
   $("setlistsView").classList.add("hidden");
   $("toolsView").classList.add("hidden");
+  $("triadiView").classList.add("hidden");
   $("songView").classList.remove("hidden");
   $("scrollControls").classList.remove("hidden");
   $("songArtist").textContent = song.artist || "";
