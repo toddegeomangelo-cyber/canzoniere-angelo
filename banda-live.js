@@ -2,9 +2,10 @@
 /* Banda Live — accompagnamento del brano aperto nel Canzoniere.
    Solo campioni registrati veri, caricati lazy al primo tap su
    «Accompagna / Banda Live» (campioni-banda.json):
-   - basso Fashionbass, batteria Big Rusty Drums, elettrica Emilyguitar:
-     Karoryfer, CC0
-   - piano upright, pad organo, archi sezioni, xilofono: VSCO 2 CE, CC0
+   - basso Growlybass (Squier Jazz), batteria Big Rusty Drums,
+     elettrica Shinyguitar: Karoryfer, CC0
+   - piano a coda Salamander (Yamaha C5, Alexander Holm, CC BY 3.0)
+   - pad organo, archi sezioni, xilofono: VSCO 2 CE, CC0
    - cori: FluidR3_GM, CC BY 3.0 (via gleitz midi-js-soundfonts)
    Mix: EQ e pan per strumento, riverbero a convoluzione con mandate
    diverse, drive morbido solo sull'elettrica, compressore sul master.
@@ -15,18 +16,18 @@
    API standard (AudioContext, decodeAudioData, fetch, localStorage):
    funziona su iPhone Safari, Chrome e Firefox su Windows. */
 (function () {
-  var VERSION = "20261229-1055";
-  var LS_KEY = "canzoniere-banda-live-v2"; /* v2: nuovi volumi di mix */
+  var VERSION = "20261229-1130";
+  var LS_KEY = "canzoniere-banda-live-v3"; /* v3: basso/piano/elettrica nuovi, mix rifatto */
 
   var INSTRUMENTS = [
     { id: "batteria", label: "Batteria", on: true, vol: 0.85 },
-    { id: "basso", label: "Basso", on: true, vol: 0.85 },
-    { id: "piano", label: "Piano", on: true, vol: 0.7 },
-    { id: "pad", label: "Pad", on: true, vol: 0.38 },
+    { id: "basso", label: "Basso", on: true, vol: 0.9 },
+    { id: "piano", label: "Piano", on: true, vol: 0.62 },
+    { id: "pad", label: "Pad", on: true, vol: 0.28 },
     { id: "archi", label: "Archi", on: false, vol: 0.5 },
     { id: "xilofono", label: "Xilofono", on: false, vol: 0.55 },
-    { id: "cori", label: "Cori", on: false, vol: 0.42 },
-    { id: "elettrica", label: "Elettrica (solo assoli finali)", on: true, vol: 0.85 }
+    { id: "cori", label: "Cori", on: false, vol: 0.34 },
+    { id: "elettrica", label: "Elettrica (solo assoli finali)", on: true, vol: 0.8 }
   ];
 
   var settings = { bpm: 90, style: "morbido", loop: false, countIn: true, mode: "seguimi", inst: {} };
@@ -122,7 +123,7 @@
 
   /* ---------- stato ---------- */
   var ctx = null, master = null, analyser = null;
-  var instGain = {}, buffers = {}, readiness = {}; /* id -> {state, ready, total} */
+  var instGain = {}, buffers = {}, readiness = {}, soloUntil = {}; /* id -> {state, ready, total} */
   var samplesLoading = false, samplesLoaded = false, samplesError = null;
   var seq = [], seqWords = [], songId = null, songTitle = "";
   var playing = false, paused = false, finished = false;
@@ -311,8 +312,9 @@
       "con la trasposizione corrente applicata (col capotasto suona la tonalità trasposta, " +
       "sul foglio restano le forme). A fine sequenza: chiusura finale, poi stop o loop. " +
       "L'elettrica suona solo negli assoli finali (4ª battuta di ogni ciclo di 4 e chiusura). " +
-      "Spazio = Play/Pausa fuori dai campi. Campioni veri: basso Fashionbass e batteria " +
-      "Big Rusty Drums ed elettrica Emilyguitar Karoryfer (CC0); piano upright, pad organo, " +
+      "Spazio = Play/Pausa fuori dai campi. Campioni veri: basso Growlybass, batteria " +
+      "Big Rusty Drums ed elettrica Shinyguitar Karoryfer (CC0); piano a coda Salamander " +
+      "Yamaha C5 di Alexander Holm (CC BY 3.0); pad organo, " +
       "archi e xilofono VSCO 2 CE (CC0); cori FluidR3_GM (CC BY 3.0). Nessun oscillatore: " +
       "se un campione manca, qui sopra lo dichiaro e gli altri strumenti suonano.");
     sheet.appendChild(note);
@@ -452,25 +454,38 @@
       verb.connect(verbGain); verbGain.connect(master);
       var MIX = {
         batteria: { hp: 35, pan: 0, verb: 0.07 },
-        basso: { hp: 32, pan: 0, verb: 0.015 },
-        piano: { hp: 90, pan: -0.14, verb: 0.16 },
-        pad: { hp: 140, pan: 0.12, verb: 0.24 },
-        archi: { hp: 110, pan: -0.18, verb: 0.28 },
-        xilofono: { hp: 500, pan: 0.24, verb: 0.18 },
-        cori: { hp: 160, pan: 0.16, verb: 0.3 },
-        elettrica: { hp: 110, pan: 0.08, verb: 0.12 }
+        basso: { hp: 30, pan: 0, verb: 0.01 },
+        piano: { hp: 65, pan: -0.1, verb: 0.1 },
+        pad: { hp: 140, pan: 0.12, verb: 0.2 },
+        archi: { hp: 110, pan: -0.18, verb: 0.24 },
+        xilofono: { hp: 500, pan: 0.24, verb: 0.15 },
+        cori: { hp: 160, pan: 0.16, verb: 0.24 },
+        elettrica: { hp: 85, pan: 0.06, verb: 0.09 }
       };
       INSTRUMENTS.forEach(function (inst) {
         var mix = MIX[inst.id] || {};
         var hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = mix.hp || 60;
         var head = hp;
-        if (inst.id === "elettrica") { /* drive morbido + cassa, come un ampli vero */
+        if (inst.id === "basso") { /* corpo senza fango: spinta sui bassi veri */
+          var low = ctx.createBiquadFilter(); low.type = "lowshelf";
+          low.frequency.value = 110; low.gain.value = 3.5;
+          var pres = ctx.createBiquadFilter(); pres.type = "peaking";
+          pres.frequency.value = 750; pres.Q.value = 0.9; pres.gain.value = 2;
+          hp.connect(low); low.connect(pres); head = pres;
+        }
+        if (inst.id === "elettrica") { /* ampli vero: pre-EQ, crunch, cassa */
+          var pre = ctx.createBiquadFilter(); pre.type = "peaking";
+          pre.frequency.value = 900; pre.Q.value = 0.8; pre.gain.value = 4;
+          var driveIn = ctx.createGain(); driveIn.gain.value = 1.9;
           var shaper = ctx.createWaveShaper();
-          var curve = new Float32Array(512);
-          for (var k = 0; k < 512; k++) { var x = k / 256 - 1; curve[k] = Math.tanh(2.4 * x); }
-          shaper.curve = curve; shaper.oversample = "2x";
-          var cab = ctx.createBiquadFilter(); cab.type = "lowpass"; cab.frequency.value = 5200;
-          hp.connect(shaper); shaper.connect(cab); head = cab;
+          var curve = new Float32Array(1024);
+          for (var k = 0; k < 1024; k++) { var x = k / 512 - 1; curve[k] = Math.tanh(3.1 * x) * 0.82; }
+          shaper.curve = curve; shaper.oversample = "4x";
+          var cab = ctx.createBiquadFilter(); cab.type = "lowpass"; cab.frequency.value = 4600;
+          var cabPeak = ctx.createBiquadFilter(); cabPeak.type = "peaking";
+          cabPeak.frequency.value = 2400; cabPeak.Q.value = 0.7; cabPeak.gain.value = 2.5;
+          hp.connect(pre); pre.connect(driveIn); driveIn.connect(shaper);
+          shaper.connect(cab); cab.connect(cabPeak); head = cabPeak;
         }
         var g = ctx.createGain();
         head.connect(g);
@@ -494,6 +509,7 @@
     if (!ctx || !instGain[id]) return;
     var s = settings.inst[id];
     var target = s.on ? s.vol : 0;
+    if (soloUntil[id] && soloUntil[id] > Date.now()) target = Math.max(target, 0.75);
     /* effetto immediato anche sulle note già in suono */
     instGain[id].gain.setTargetAtTime(target, ctx.currentTime, 0.015);
   }
@@ -589,18 +605,26 @@
       src.playbackRate.value = rate;
     }
     if (opts.loop && found.buffer.duration / rate < dur) { src.loop = true; src.loopStart = Math.min(0.6, found.buffer.duration * 0.25); src.loopEnd = Math.max(src.loopStart + 0.2, found.buffer.duration - 0.5); }
+    if (opts.vibrato && dur > 0.35) { /* vibrato da dito, solo note lunghe */
+      var lfo = ctx.createOscillator(); lfo.frequency.value = 5.2;
+      var lfoGain = ctx.createGain(); lfoGain.gain.value = 0;
+      lfoGain.gain.setValueAtTime(0, when + 0.16);
+      lfoGain.gain.linearRampToValueAtTime(7, when + 0.42);
+      lfo.connect(lfoGain); lfoGain.connect(src.detune);
+      lfo.start(when); lfo.stop(when + dur + 0.05);
+    }
     var g = ctx.createGain();
     var peak = velocity == null ? 0.8 : velocity;
     var attack = opts.attack == null ? 0.005 : opts.attack;
     g.gain.setValueAtTime(0.0001, when);
     g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), when + attack);
     var end = when + dur;
-    if (opts.sustain) {
-      g.gain.setValueAtTime(Math.max(0.0002, peak), Math.max(when + attack, end - 0.18));
-      g.gain.exponentialRampToValueAtTime(0.0001, end);
-    } else {
-      g.gain.exponentialRampToValueAtTime(0.0001, end);
-    }
+    /* decadimento naturale del campione: niente strozzatura esponenziale
+       per tutta la nota (era questo a far suonare basso/piano finti);
+       si tiene il livello e si rilascia solo in coda */
+    var release = opts.sustain ? 0.18 : (id === "piano" ? 0.4 : id === "basso" ? 0.09 : 0.14);
+    g.gain.setValueAtTime(Math.max(0.0002, peak), Math.max(when + attack, end - release));
+    g.gain.exponentialRampToValueAtTime(0.0001, end);
     src.connect(g);
     g.connect(opts.dest || (INSTRUMENTS.filter(function (i) { return i.id === id; })[0] || {})._input || instGain[id]);
     src.start(when);
@@ -635,14 +659,20 @@
     var style = settings.style;
     var tones = chordTones(token, 60);
     var bassRoot = rootMidi(token, 36);
+    if (bassRoot > 41) bassRoot -= 12; /* fondamentale vera da basso, non da chitarra */
     var p = parseChordB(token);
     var fifth = bassRoot + 7;
     function drum(midi, step, vel) { playNote("batteria", midi, when + step * beat / 2, 0.5, vel); }
     function bass(midi, step, durBeats, vel) { playNote("basso", midi, when + step * beat / 2, durBeats * beat, vel); }
     function chordNotes(id, base, at, dur, vel, sustain, attack) {
-      chordTones(token, base).forEach(function (midi, i) {
-        /* strum/arpeggio leggero: note non perfettamente insieme */
-        playNote(id, midi, at + i * 0.012, dur, vel * (1 - i * 0.07),
+      var notes = chordTones(token, base);
+      if (id === "piano" && notes.length >= 3) {
+        /* voicing aperto da pianista: fondamentale sotto, terza/quinta
+           sopra, niente grappolo chiuso in registro medio */
+        notes = [notes[0] - 12, notes[1], notes[2] + 12].concat(notes.slice(3).map(function (n) { return n + 12; }));
+      }
+      notes.forEach(function (midi, i) {
+        playNote(id, midi, at + i * 0.014, dur, vel * (1 - i * 0.08),
           { sustain: sustain, attack: attack, loop: sustain });
       });
     }
@@ -663,8 +693,10 @@
       [2, 6].forEach(function (s) { drum(38, s, 0.9); });
       if (index % 4 === 0) drum(49, 0, 0.5);
       for (var s1 = 0; s1 < 8; s1++) drum(s1 === 7 ? 46 : 42, s1, s1 % 2 ? 0.32 : 0.45);
-      for (var s2 = 0; s2 < 8; s2++) bass(s2 % 4 === 2 ? bassRoot + 12 : bassRoot, s2, 0.45, 0.8);
-      [0, 3, 4, 6].forEach(function (s) { chordNotes("piano", 60, when + s * beat / 2, beat * 0.9, 0.42, false); });
+      [0, 2, 3, 4, 6, 7].forEach(function (s2) {
+        bass(s2 === 6 ? fifth : bassRoot, s2, s2 === 7 ? 0.4 : 0.85, s2 % 4 === 0 ? 0.95 : 0.8);
+      });
+      [0, 3, 4].forEach(function (s) { chordNotes("piano", 60, when + s * beat / 2, beat * 1.1, 0.4, false); });
       chordNotes("pad", 57, when, barDur, 0.34, true, 0.2);
       chordNotes("archi", 60, when, barDur, 0.36, true, 0.25);
       chordNotes("cori", 62, when, barDur, 0.36, true, 0.3);
@@ -675,9 +707,10 @@
       drum(36, 0, 0.8); drum(38, 4, 0.65);
       [0, 2, 4, 6].forEach(function (s) { drum(51, s, 0.34); });
       bass(bassRoot, 0, 1.9, 0.9); bass(fifth, 4, 1.9, 0.8);
-      var arp = chordTones(token, 60).concat([chordTones(token, 60)[0] + 12]);
+      var ct = chordTones(token, 60);
+      var arp = [ct[0] - 12, ct[2] || ct[0], ct[1] + 12, (ct[2] || ct[0]) + 12, ct[1] + 12, ct[2] || ct[0]];
       for (var s3 = 0; s3 < 8; s3++)
-        playNote("piano", arp[s3 % arp.length], when + s3 * beat / 2, beat * 1.1, 0.45);
+        playNote("piano", arp[s3 % arp.length], when + s3 * beat / 2, beat * 1.6, s3 === 0 ? 0.5 : 0.4);
       chordNotes("pad", 57, when, barDur, 0.4, true, 0.3);
       chordNotes("archi", 60, when, barDur, 0.42, true, 0.35);
       chordNotes("cori", 62, when, barDur, 0.4, true, 0.4);
@@ -707,15 +740,18 @@
     var soloBar = isFinal || opts.forceSolo || index % 4 === 3;
     if (soloBar) {
       counters.electricBars.push(isFinal ? "finale" : index);
-      var scale = isMinor(p.suffix) ? [0, 3, 5, 7, 10, 12] : [0, 2, 4, 7, 9, 12];
+      var scale = isMinor(p.suffix) ? [0, 3, 5, 7, 10, 12, 15] : [0, 2, 4, 7, 9, 12, 16];
       var leadRoot = 64 + ((p.semi + appShift()) % 12);
       if (leadRoot > 70) leadRoot -= 12;
-      var phrase = isFinal ? [4, 3, 2, 3, 4, 5] : [2, 3, 4, 3, 4, 5, 4, 3];
-      phrase.forEach(function (deg, i) {
-        var at = when + i * (barDur / phrase.length);
-        var dur = barDur / phrase.length * (i === phrase.length - 1 ? 1.6 : 1.05);
-        playNote("elettrica", leadRoot + scale[deg], at, dur, 0.75,
-          { bendFrom: i % 3 === 1 ? -1 : 0, bendTime: 0.13 });
+      /* frase da chitarrista: poche note, pause, bending sulla terza,
+         vibrato sulle lunghe, risoluzione sulla fondamentale */
+      var phrase = isFinal
+        ? [[4, 0, 1.5, 0.85, -2], [3, 1.5, 0.5, 0.7, 0], [2, 2, 0.5, 0.72, 0], [5, 2.5, 1.5, 0.9, 0]]
+        : [[2, 0, 0.5, 0.78, 0], [4, 0.5, 1.5, 0.88, -2], [3, 2, 0.5, 0.72, 0],
+           [4, 2.5, 0.5, 0.8, 0], [5, 3, 1, 0.85, 0]];
+      phrase.forEach(function (n) {
+        playNote("elettrica", leadRoot + scale[n[0]], when + n[1] * beat, n[2] * beat * 1.08, n[3],
+          { bendFrom: n[4], bendTime: 0.18, vibrato: n[2] >= 1 });
       });
     }
     counters.bars.push({ index: index, chord: chordName(token), final: !!isFinal });
@@ -814,33 +850,43 @@
     }
     var token = seq.length ? seq[Math.max(0, Math.min(currentBar < 0 ? 0 : currentBar, seq.length - 1))] : "Lam";
     var t = ctx.currentTime + 0.03;
-    var dest = ctx.createGain();
-    dest.gain.value = Math.max(0.25, settings.inst[id].vol);
-    dest.connect(master);
+    /* la prova passa dalla catena vera dello strumento (EQ, ampli
+       dell'elettrica, riverbero): prima saltava tutto e l'elettrica
+       si sentiva diretta senza ampli */
+    soloUntil[id] = Date.now() + 2800;
+    applyGain(id);
+    setTimeout(function () { applyGain(id); }, 2900);
+    var dest = (INSTRUMENTS.filter(function (i) { return i.id === id; })[0] || {})._input;
     var opts = { dest: dest };
     if (id === "batteria") {
       playNote(id, 36, t, 0.5, 1, opts); playNote(id, 38, t + 0.28, 0.5, 0.95, opts);
       playNote(id, 42, t + 0.56, 0.4, 0.7, opts); playNote(id, 47, t + 0.84, 0.6, 0.85, opts);
     } else if (id === "basso") {
-      var r = rootMidi(token, 36);
-      playNote(id, r, t, 0.55, 0.95, opts); playNote(id, r + 7, t + 0.4, 0.55, 0.85, opts);
-      playNote(id, r + 12, t + 0.8, 0.7, 0.9, opts);
+      var r = rootMidi(token, 36); if (r > 41) r -= 12;
+      playNote(id, r, t, 0.7, 0.95, opts); playNote(id, r + 7, t + 0.45, 0.7, 0.85, opts);
+      playNote(id, r + 12, t + 0.9, 0.9, 0.9, opts); playNote(id, r, t + 1.4, 1.1, 0.95, opts);
     } else if (id === "elettrica") {
       var p = parseChordB(token);
       var scale = isMinor(p.suffix) ? [0, 3, 5, 7, 10, 12] : [0, 2, 4, 7, 9, 12];
       var leadRoot = 64 + ((p.semi + appShift()) % 12); if (leadRoot > 70) leadRoot -= 12;
-      [2, 3, 4, 5].forEach(function (deg, i) {
-        playNote(id, leadRoot + scale[deg], t + i * 0.3, 0.42, 0.8,
-          { dest: dest, bendFrom: i === 1 ? -1 : 0, bendTime: 0.13 });
+      [[2, 0, 0.35, 0], [4, 0.35, 0.8, -2], [5, 1.2, 0.9, 0]].forEach(function (n) {
+        playNote(id, leadRoot + scale[n[0]], t + n[1], n[2], 0.85,
+          { dest: dest, bendFrom: n[3], bendTime: 0.18, vibrato: n[2] >= 0.8 });
       });
     } else if (id === "xilofono") {
       chordTones(token, 72).forEach(function (midi, i) {
         playNote(id, midi, t + i * 0.24, 0.7, 0.75, opts);
       });
+    } else if (id === "piano") {
+      var ct2 = chordTones(token, 60);
+      [ct2[0] - 12, ct2[1], (ct2[2] || ct2[0]) + 12].forEach(function (midi, i) {
+        playNote(id, midi, t + i * 0.02, 2.2, 0.55, opts);
+      });
+      playNote(id, ct2[1] + 12, t + 0.9, 1.6, 0.45, opts);
     } else {
       var base = id === "pad" ? 57 : id === "cori" ? 62 : 60;
       chordTones(token, base).forEach(function (midi) {
-        playNote(id, midi, t, 1.7, 0.55, { dest: dest, sustain: true, attack: 0.25, loop: true });
+        playNote(id, midi, t, 1.7, 0.5, { dest: dest, sustain: true, attack: 0.25, loop: true });
       });
     }
     setStatus("Prova da solo: " + id + " su " + chordName(token) + " (campione vero).");
