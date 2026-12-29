@@ -205,6 +205,11 @@
     head.appendChild(els.reduceBtn); head.appendChild(els.closeBtn);
     sheet.appendChild(head);
 
+    /* Tasto BASE MIDI grande ed evidente, subito sotto la testata:
+       Lalo su PC non lo trovava nascosto tra le modalità piccole. */
+    els.baseBig = el("button", "banda-base-big", "▶ BASE MIDI\nsuona la base di questo brano");
+    els.baseBig.setAttribute("aria-label", "Avvia la Base MIDI di questo brano, senza microfono");
+    sheet.appendChild(els.baseBig);
     var modeRow = el("div", "banda-row");
     els.modeSeg = el("div", "segmented banda-modes");
     [["base", "Base MIDI (segue la base)"], ["seguimi", "Seguimi mentre suono"], ["automatico", "Automatico BPM"]].forEach(function (pair) {
@@ -278,7 +283,7 @@
     els.stopBtn = el("button", "chip banda-stop", "■ Stop");
     els.restartBtn = el("button", "chip", "↺ Riparti");
     els.loopBtn = el("button", "chip", "Loop");
-    els.midiBtn = el("button", "chip banda-midi", "⬇ Base MIDI");
+    els.midiBtn = el("button", "chip banda-midi banda-midi-big", "⬇ Scarica Base MIDI (.mid)");
     els.loopBtn.setAttribute("aria-pressed", settings.loop ? "true" : "false");
     els.countBtn = el("button", "chip", "Count-in");
     els.countBtn.setAttribute("aria-pressed", settings.countIn ? "true" : "false");
@@ -369,6 +374,10 @@
     mini.setAttribute("role", "region");
     mini.setAttribute("aria-label", "Banda Live, mini-player laterale");
     els.miniTitle = el("span", "banda-mini-title", "Banda Live");
+    /* Il tasto che Lalo cerca: grande, primo nel mini-player, un tocco
+       e la Base MIDI del brano parte. Niente Impostazioni da aprire. */
+    els.miniBase = el("button", "banda-base-big banda-mini-base", "▶ BASE MIDI\nsuona la base");
+    els.miniBase.setAttribute("aria-label", "Avvia la Base MIDI di questo brano, senza microfono");
     els.miniCur = el("span", "banda-mini-cur", "—");
     els.miniCd = el("span", "banda-mini-cd", "");
     els.miniInfo = el("span", "banda-mini-info", "");
@@ -379,12 +388,14 @@
     els.miniExpand = el("button", "chip", "Impostazioni");
     els.miniClose = el("button", "chip banda-close-big", "× Chiudi");
     els.miniClose.setAttribute("aria-label", "Chiudi Banda Live e libera il testo");
-    [els.miniTitle, els.miniCur, els.miniCd, els.miniInfo, els.miniStatus,
+    [els.miniTitle, els.miniBase, els.miniCur, els.miniCd, els.miniInfo, els.miniStatus,
      els.miniPlay, els.miniStop, els.miniExpand, els.miniClose]
       .forEach(function (n) { mini.appendChild(n); });
     document.body.appendChild(mini);
 
     els.playBtn.addEventListener("click", function () { togglePlay(true); });
+    els.baseBig.addEventListener("click", startBase);
+    els.miniBase.addEventListener("click", startBase);
     els.miniPlay.addEventListener("click", function () {
       if (settings.mode === "seguimi") { followActive ? stopListening(true) : startListening(); }
       else togglePlay(false);
@@ -1467,6 +1478,18 @@
     updateDetectedUi();
     updateUi();
   }
+  /* Un tocco sul tasto grande BASE MIDI (mini o impostazioni):
+     modalità base + Play subito, microfono spento. Secondo tocco: pausa.
+     Da un'altra modalità riparte dall'inizio del brano. */
+  function startBase() {
+    if (settings.mode === "base" && playing) { pause(); return; }
+    if (settings.mode !== "base") {
+      if (playing || followActive) stopAll();
+      paused = false; pausedBar = 0;
+      setMode("base");
+    }
+    togglePlay(true);
+  }
   function setMode(mode) {
     settings.mode = mode; saveSettings();
     if (mode === "automatico" || mode === "base") {
@@ -1605,6 +1628,16 @@
       ? (followActive ? "❚❚ Ferma ascolto" : "🎤 Ascoltami")
       : (playing ? "❚❚ Pausa" : (paused ? "▶ Riprendi" : "▶ Play"));
     els.playBtn.disabled = samplesLoading || !seq.length;
+    var baseLabel = settings.mode === "base" && playing ? "❚❚ BASE MIDI\npausa"
+      : settings.mode === "base" && paused ? "▶ BASE MIDI\nriprendi la base"
+      : "▶ BASE MIDI\nsuona la base";
+    [els.miniBase, els.baseBig].forEach(function (b) {
+      if (!b) return;
+      b.textContent = b === els.baseBig && baseLabel.indexOf("suona") >= 0
+        ? "▶ BASE MIDI\nsuona la base di questo brano" : baseLabel;
+      b.classList.toggle("active", settings.mode === "base");
+      b.disabled = !seq.length;
+    });
     INSTRUMENTS.forEach(function (inst) {
       if (!inst._dot) return;
       var r = readiness[inst.id];

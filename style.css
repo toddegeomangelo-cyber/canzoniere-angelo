@@ -435,6 +435,18 @@ html[data-theme="light"] .glow{opacity:.35}
 .banda-mini-status{color:var(--muted);font-size:.76rem;line-height:1.35;overflow-wrap:anywhere}
 .banda-mini-status:empty{display:none}
 .banda-mini-play{padding:.6rem .5rem;width:100%}
+/* Tasto BASE MIDI grande ed evidente (mini-player + impostazioni):
+   impossibile da perdere, un tocco e la base del brano parte. */
+.banda-base-big{display:block;width:100%;background:var(--accent);color:var(--darktext);
+  border:3px solid var(--gold);border-radius:16px;padding:.85rem .5rem;margin:.35rem 0;
+  font:inherit;font-size:1.22rem;font-weight:900;letter-spacing:.04em;line-height:1.25;
+  white-space:pre-line;cursor:pointer;text-align:center;
+  box-shadow:0 0 18px color-mix(in oklch,var(--accent) 65%,transparent)}
+.banda-base-big:hover{filter:brightness(1.08)}
+.banda-base-big.active{background:var(--gold)}
+.banda-base-big:disabled{opacity:.45;cursor:wait;box-shadow:none}
+.banda-mini .banda-base-big{font-size:1.12rem;padding:.75rem .35rem;margin:0}
+.banda-midi-big{font-weight:800;border-color:var(--gold)!important;color:var(--gold);padding:.6rem 1rem}
 .banda-mini .chip{padding:.5rem .5rem;font-size:.86rem;white-space:nowrap;width:100%}
 @media(max-width:640px){
   .banda-instruments{grid-template-columns:1fr}
@@ -448,6 +460,7 @@ html[data-theme="light"] .glow{opacity:.35}
   .banda-mini-info{flex:1;min-width:90px}
   .banda-mini-status{flex-basis:100%}
   .banda-mini-play,.banda-mini .chip{width:auto}
+  .banda-mini .banda-base-big{flex:1 1 100%;width:100%}
 }
 @media print{.banda-sheet,.banda-mini,.banda-open-btn{display:none!important}}
 .banda-modes{flex:1}
