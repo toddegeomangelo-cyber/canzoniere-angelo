@@ -1143,7 +1143,7 @@
     var med = sorted[Math.floor(sorted.length / 2)];
     return Math.min(Math.min(6, base * 1.8), Math.max(Math.max(1.1, base * 0.55), med));
   }
-  function minPosMs() { return Math.min(1600, Math.max(900, estBarDur() * 400)); }
+  function minPosMs() { return Math.min(1100, Math.max(650, estBarDur() * 300)); }
   function remaining() { return seq.length - 1 - followPos; }
   function isSoloPos(pos) { return pos >= seq.length - 1; } /* solo finale vero */
   function triggerPosition() {
@@ -1160,7 +1160,7 @@
     lastTriggerAt = nowMs();
     /* blanking: l'attacco della banda stessa (basso/piano/batteria)
        non deve votare per il prossimo accordo */
-    blankUntil = lastTriggerAt + 450;
+    blankUntil = lastTriggerAt + 300;
     startUiLoop();
   }
   function setPosition(pos, source) {
@@ -1241,9 +1241,12 @@
     var curKey = chordKey(seq[followPos]);
     var nextPos = followPos + 1;
     var nextKey = nextPos < seq.length ? chordKey(seq[nextPos]) : null;
-    var freshOnset = !!(lastOnsetAt && lastOnsetAt > lastAdvanceAt && now - lastOnsetAt < Math.max(1800, minPosMs() + 1000));
+    var freshOnset = !!(lastOnsetAt && lastOnsetAt > lastAdvanceAt && now - lastOnsetAt < 3500);
     function miss() {
-      if (voteKey !== null) { voteMisses++; if (voteMisses > 1) resetVote(); }
+      if (voteKey !== null) { voteMisses++;
+        /* tolleranza proporzionale: frame cur/next alternati (banda
+           nelle casse) non devono mai azzerare, sporchi isolati sì */
+        if (voteMisses > voteCount + 2) resetVote(); }
     }
     function uncertain() {
       if (level > 0.02) {
@@ -1257,7 +1260,7 @@
       /* accordo ripetuto in sequenza: MAI a tempo da solo (sentirebbe
          la banda stessa). Solo con una pennata nuova tua, dopo il
          tempo minimo, e corrente riconosciuto bene per 3 frame. */
-      var strongCur = ev ? (ev.cur >= 0.55 && ev.margin >= -0.05) : confidence >= 0.6;
+      var strongCur = ev ? (ev.cur >= 0.50 && ev.margin >= -0.08) : confidence >= 0.55;
       if (nextKey === key && strongCur && freshOnset &&
           now - lastAdvanceAt >= minPosMs() && now >= blankUntil) {
         if (voteKey === "ripeti" + followPos) voteCount++;
@@ -1269,29 +1272,36 @@
         }
         return false;
       }
-      resetVote(); uncertainSince = 0; updateDetectedUi(); return false;
+      /* frame sul corrente in mezzo ai voti per il prossimo: conta
+         come mancato, non azzera tutto (era il blocco dopo il
+         secondo accordo: cur/next alternati, voti mai a 5) */
+      if (voteKey === nextPos) miss();
+      uncertainSince = 0; updateDetectedUi(); return false;
     }
     if (key !== nextKey) { miss(); uncertain(); updateDetectedUi(); return false; }
     /* candidato = prossimo accordo atteso: servono le prove vere */
-    var stuckLong = now - lastAdvanceAt > Math.max(5000, estBarDur() * 2000);
-    var strong = ev ? (ev.margin >= 0.10 && ev.next >= 0.60) ||
-                      (stuckLong && ev.margin >= 0.05 && ev.next >= 0.55)
-                    : confidence >= 0.6;
+    var stuckLong = now - lastAdvanceAt > Math.max(3500, estBarDur() * 1400);
+    var strong = ev ? (ev.margin >= 0.06 && ev.next >= 0.55) ||
+                      (stuckLong && ev.margin >= 0.03 && ev.next >= 0.50)
+                    : confidence >= 0.55;
     if (!strong) { miss(); uncertain(); updateDetectedUi(); return false; }
     uncertainSince = 0;
     if (now < blankUntil || now - lastAdvanceAt < minPosMs()) {
-      resetVote(); updateDetectedUi(); return false;
+      updateDetectedUi(); return false;
     }
-    if (!freshOnset) {
-      /* nessun attacco tuo: quasi certamente e' la banda nelle casse
-         o il riverbero della stanza, non un cambio tuo */
-      resetVote(); updateDetectedUi(); return false;
-    }
+    /* Senza pennata rilevata (arpeggio morbido, microfono lontano,
+       pennata coperta dalla banda) NON blocco per sempre: chiedo
+       prove più lunghe e margine più netto. La banda suona il
+       corrente, quindi il prossimo che la batte di >=0,08 per
+       ~1,1 s non è la banda che si comanda da sola. */
+    var noOnset = !freshOnset;
+    if (noOnset && ev && ev.margin < 0.08) { miss(); updateDetectedUi(); return false; }
     if (voteKey === nextPos) voteCount++;
     else { voteKey = nextPos; voteCount = 1; voteSince = now; voteMisses = 0; }
     updateDetectedUi();
-    if (voteCount < (stuckLong && ev && ev.margin < 0.10 ? 8 : 5) ||
-        now - voteSince < (stuckLong && ev && ev.margin < 0.10 ? 900 : 520)) return false;
+    var needVotes = noOnset ? 9 : (stuckLong && ev && ev.margin < 0.06 ? 6 : 4);
+    var needMs = noOnset ? 1100 : (stuckLong && ev && ev.margin < 0.06 ? 650 : 390);
+    if (voteCount < needVotes || now - voteSince < needMs) return false;
     setPosition(nextPos, "microfono");
     if (remaining() > 0)
       setStatus("Ti seguo: sei su " + chordName(seq[followPos]) + " (" + (followPos + 1) + " di " + seq.length + ")" +
@@ -1302,7 +1312,10 @@
     if (!els.detected) return;
     els.detected.textContent = "Accordo rilevato: " + detectedName +
       " · confidenza " + Math.round(detectedConf * 100) + "%" +
-      (followActive ? " · ascolto attivo" : "");
+      (followActive ? " · prossimo " + Math.round(lastNextScore * 100) +
+        "% (margine " + (lastMargin >= 0 ? "+" : "") + Math.round(lastMargin * 100) + ")" +
+        " · pennata " + (lastOnsetAt && nowMs() - lastOnsetAt < 3500 ? "sì" : "no") +
+        " · voti " + voteCount : "");
     if (els.meterFill) els.meterFill.style.width = Math.min(100, Math.round(micLevel * 400)) + "%";
   }
   function chromaFromMic() {
@@ -1355,9 +1368,9 @@
     micLevel = data.level;
     var now = nowMs();
     /* pennata tua: salto di energia, fuori dall'attacco della banda */
-    var onset = data.level > 0.02 && data.level > prevMicLevel * 1.5 + 0.006 && now >= blankUntil;
+    var onset = data.level > 0.014 && (data.level > prevMicLevel * 1.35 + 0.004 || data.level - prevMicLevel > 0.014) && now >= blankUntil;
     prevMicLevel = data.level;
-    if (data.level < 0.018) {
+    if (data.level < 0.012) {
       /* silenzio: i voti NON sopravvivono (prima si accumulavano) */
       resetVote(); resetRecovery(); mismatchSince = 0; detectedConf = 0; updateDetectedUi(); return;
     }
@@ -1382,11 +1395,11 @@
        SOLO con pennata nuova, candidato forte (>=0,65) che batte
        corrente/prossimo di >=0,12, 5 frame su >=520 ms: la banda
        nelle casse (corrente forte) non puo' innescarlo. */
-    var mismatch = curScore < 0.60 && nextScore < 0.60;
+    var mismatch = curScore < 0.62 && nextScore < 0.62;
     if (mismatch) { if (!mismatchSince) mismatchSince = now; }
     else mismatchSince = 0;
-    var stuck = now - lastAdvanceAt > 7000 && curScore < 0.65;
-    if (!((mismatchSince && now - mismatchSince > 1200) || stuck)) { resetRecovery(); return; }
+    var stuck = now - lastAdvanceAt > 4500 && curScore < 0.68;
+    if (!((mismatchSince && now - mismatchSince > 900) || stuck)) { resetRecovery(); return; }
     var seen = {}, cand = null, candScore = 0;
     function consider(i) {
       var k = chordKey(seq[i]);
@@ -1405,15 +1418,17 @@
     var now = nowMs();
     if (onset) lastOnsetAt = now;
     var freshOnset = !!(lastOnsetAt && lastOnsetAt > lastAdvanceAt &&
-                        now - lastOnsetAt < Math.max(1800, minPosMs() + 1000));
-    if (!freshOnset || now < blankUntil || candScore < 0.65 ||
-        candScore - Math.max(curScore, nextScore) < 0.12) {
-      if (recoveryPos !== null) { recoveryMisses++; if (recoveryMisses > 1) resetRecovery(); }
+                        now - lastOnsetAt < 3500);
+    if (now < blankUntil || candScore < 0.58 ||
+        candScore - Math.max(curScore, nextScore) < 0.07) {
+      if (recoveryPos !== null) { recoveryMisses++; if (recoveryMisses > 2) resetRecovery(); }
       return false;
     }
     if (recoveryPos === candPos) recoveryCount++;
     else { recoveryPos = candPos; recoveryCount = 1; recoverySince = now; recoveryMisses = 0; }
-    if (recoveryCount < 5 || now - recoverySince < 520) return false;
+    /* con pennata 4 frame/390 ms; senza pennata prove doppie */
+    if (recoveryCount < (freshOnset ? 4 : 8) ||
+        now - recoverySince < (freshOnset ? 390 : 900)) return false;
     var from = followPos;
     setPosition(candPos, "recupero");
     setStatus("Posizione recuperata: eri piantato su " + chordName(seq[from]) +
@@ -1451,7 +1466,7 @@
         src.connect(micAnalyser); /* solo analisi, niente rientro in cassa */
         followActive = true; finished = false;
         clearInterval(detectTimer); clearInterval(repeatTimer);
-        detectTimer = setInterval(detectFrame, 130);
+        detectTimer = setInterval(detectFrame, 90);
         repeatTimer = setInterval(function () {
           if (followActive && remaining() > 0 && samplesLoaded &&
               nowMs() - lastTriggerAt > estBarDur() * 1000) triggerPosition();
@@ -1795,7 +1810,7 @@
         var advances = 0;
         frames.forEach(function (f) {
           testClockOffset += (f.dt == null ? 130 : f.dt);
-          if (f.level != null && f.level < 0.018) { resetVote(); prevMicLevel = f.level; return; }
+          if (f.level != null && f.level < 0.012) { resetVote(); prevMicLevel = f.level; return; }
           var ev = { margin: f.margin || 0, cur: f.cur || 0, next: f.next || 0, onset: !!f.onset };
           if (processDetection(f.token, f.conf == null ? 0.5 + ev.margin * 1.8 : f.conf,
               f.level == null ? 0.08 : f.level, ev)) advances++;
