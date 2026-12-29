@@ -76,7 +76,7 @@ function isChordLine(line) {
 }
 
 /* ---------- dati e stato (chiavi localStorage esistenti, non azzerate) ---------- */
-const ASSET_VERSION = "20261228-1955";
+const ASSET_VERSION = "20261229-0700";
 let SONGS = [];
 let dataReady = false;
 let dataPopulated = false;
@@ -466,9 +466,11 @@ function openSong(id, push) {
   updateFavBtn();
   scroller.scrollTop = 0;
   updateThumb();
+  if (window.BandaLive) window.BandaLive.onSongChange();
 }
 function closeSong(push) {
   current = null;
+  if (window.BandaLive) window.BandaLive.onSongChange();
   stopScroll();
   document.title = "Canzoniere di Lalo";
   if (push) history.pushState(null, "", location.pathname);
