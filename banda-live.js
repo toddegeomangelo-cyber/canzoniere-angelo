@@ -16,7 +16,7 @@
    API standard (AudioContext, decodeAudioData, fetch, localStorage):
    funziona su iPhone Safari, Chrome e Firefox su Windows. */
 (function () {
-  var VERSION = "20261229-1510";
+  var VERSION = "20261229-1555";
   var LS_KEY = "canzoniere-banda-live-v3"; /* v3: basso/piano/elettrica nuovi, mix rifatto */
 
   var INSTRUMENTS = [
@@ -221,6 +221,9 @@
     els.caricaBtn = el("button", "banda-base-big banda-carica-big", "🔗 CARICA LINK\nincolla la tua base YouTube");
     els.caricaBtn.setAttribute("aria-label", "Carica un link YouTube e salvalo come tua base per questo brano");
     sheet.appendChild(els.caricaBtn);
+    els.gkBtn = el("button", "banda-base-big banda-gk-big", "🎤 GUITARAOKE\ntesto grande, parole a tempo");
+    els.gkBtn.setAttribute("aria-label", "Apri il Guitaraoke: testo grande con parole che si accendono a tempo");
+    sheet.appendChild(els.gkBtn);
     els.ytInfo = el("p", "banda-yt-info", "");
     sheet.appendChild(els.ytInfo);
     els.ytForm = el("div", "banda-yt-form hidden");
@@ -411,6 +414,8 @@
     els.miniYt.setAttribute("aria-label", "Avvia o ferma la Base YouTube di questo brano");
     els.miniCarica = el("button", "banda-base-big banda-carica-big", "🔗 CARICA LINK\nla tua base YouTube");
     els.miniCarica.setAttribute("aria-label", "Carica un link YouTube e salvalo come tua base per questo brano");
+    els.miniGk = el("button", "banda-base-big banda-gk-big", "🎤 GUITARAOKE\ntesto a tempo");
+    els.miniGk.setAttribute("aria-label", "Apri il Guitaraoke: testo grande con parole che si accendono a tempo");
     els.miniYtNote = el("span", "banda-mini-yt-note", "YouTube: tonalità del video");
     els.miniCur = el("span", "banda-mini-cur", "—");
     els.miniCd = el("span", "banda-mini-cd", "");
@@ -422,7 +427,7 @@
     els.miniExpand = el("button", "chip", "Impostazioni");
     els.miniClose = el("button", "chip banda-close-big", "× Chiudi");
     els.miniClose.setAttribute("aria-label", "Chiudi Banda Live e libera il testo");
-    [els.miniTitle, els.miniBase, els.miniYt, els.miniCarica, els.miniYtNote,
+    [els.miniTitle, els.miniBase, els.miniYt, els.miniCarica, els.miniGk, els.miniYtNote,
      els.miniCur, els.miniCd, els.miniInfo, els.miniStatus,
      els.miniPlay, els.miniStop, els.miniExpand, els.miniClose]
       .forEach(function (n) { mini.appendChild(n); });
@@ -463,6 +468,8 @@
     els.miniYt.addEventListener("click", toggleYouTube);
     els.caricaBtn.addEventListener("click", toggleCarica);
     els.miniCarica.addEventListener("click", toggleCarica);
+    els.gkBtn.addEventListener("click", openGuitaraoke);
+    els.miniGk.addEventListener("click", openGuitaraoke);
     els.ytSave.addEventListener("click", saveYtLink);
     els.ytInput.addEventListener("keydown", function (e) {
       if (e.key === "Enter") { e.preventDefault(); saveYtLink(); }
@@ -2046,6 +2053,7 @@
       inst._prova.disabled = samplesLoading;
     });
     updateYtUi();
+    gkRender();
   }
   function startUiLoop() {
     startFollowScroll();
@@ -2149,13 +2157,14 @@
 
   document.addEventListener("keyup", function (e) {
     /* evita che lo Spazio riattivi il pulsante a fuoco dopo il toggle */
-    if ((e.code === "Space" || e.key === " ") && panelOpen()) {
+    if ((e.code === "Space" || e.key === " ") && (panelOpen() || gk.open)) {
       var t = e.target;
       if (!(t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)))
         e.preventDefault();
     }
   });
   document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && gk.open) { closeGuitaraoke(); return; }
     if (e.key === "Escape" && panelOpen()) {
       /* Esc una volta: impostazioni -> mini a lato; Esc ancora: chiuso. */
       if (sheet && !sheet.classList.contains("hidden")) showMini();
@@ -2163,7 +2172,7 @@
       return;
     }
     if (e.code !== "Space" && e.key !== " ") return;
-    if (!panelOpen()) return;
+    if (!panelOpen() && !gk.open) return;
     var t = e.target;
     if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
     e.preventDefault();
@@ -2173,8 +2182,358 @@
   });
   setInterval(function () { if (panelOpen() || playing) syncSong(); }, 600);
 
+
+  /* ---------- Guitaraoke (29/12/2026) ----------
+     Come nel video mandato da Lalo: schermo intero, testo grande,
+     parola che si accende a tempo (cantate arancioni, prossime
+     azzurre), accordo con diagramma delle dita, barra delle battute
+     coi 4 tempi, sezioni cliccabili, riga successiva in anteprima,
+     count-in grande. Sincronizzato con Base MIDI e Seguimi
+     (trasposizione/capotasto compresi); con la base YouTube NON si
+     aggancia, perche' non ha i tempi delle parole: e' scritto nel
+     Guitaraoke stesso. Le parole dentro una battuta si accendono in
+     proporzione tra un accordo e il prossimo: stima dal foglio
+     accordi, non la registrazione originale. */
+  var gk = { open: false, lines: [], sections: [], key: "", curLine: -1,
+             curWordText: "", renderKey: "", els: {} };
+  function gkBuildData() {
+    var song = null;
+    try { song = typeof current !== "undefined" ? current : null; } catch (e) { song = null; }
+    var body = "";
+    try { body = song && typeof bodyOf === "function" ? bodyOf(song) : (song ? (song.body || "") : ""); }
+    catch (e) { body = song ? (song.body || "") : ""; }
+    var key = songId + ":" + body.length + ":" + displayShift() + ":" + appNotation();
+    if (gk.key === key && gk.lines.length) return;
+    gk.key = key; gk.lines = []; gk.sections = []; gk.renderKey = ""; gk.curLine = -1;
+    var chordCounter = 0, lastSeg = -1, order = 0;
+    String(body).split("\n").forEach(function (raw) {
+      var line = raw.trim();
+      if (!line) return;
+      if (!line.includes("[") &&
+          /^(intro|strofa|ritornello|pre-?ritornello|ponte|bridge|chorus|verse|finale|outro|interludio|stacco|assolo)\b/i.test(line) &&
+          line.length < 40) {
+        gk.sections.push({ label: line, chordIdx: chordCounter });
+        return;
+      }
+      var words = [], pending = [], spaceBefore = false;
+      var re = /\[([^\]]+)\]|([^\s\[\]]+)|(\s+)/g, m;
+      while ((m = re.exec(raw)) !== null) {
+        if (m[3] !== undefined) { spaceBefore = true; continue; }
+        if (m[1] !== undefined) {
+          if (parseChordB(m[1])) pending.push({ token: m[1].trim(), idx: chordCounter++ });
+          continue;
+        }
+        /* piu' accordi prima di una parola: i primi sono battute
+           strumentali (segnaposto), la parola cade sull'ultimo */
+        for (var pi = 0; pi < pending.length - 1; pi++)
+          words.push({ text: "♪", chord: pending[pi], seg: pending[pi].idx,
+                       order: order++, spaceBefore: true });
+        var ch = pending.length ? pending[pending.length - 1] : null;
+        if (ch) lastSeg = ch.idx;
+        words.push({ text: m[2], chord: ch, seg: lastSeg, order: order++,
+                     spaceBefore: spaceBefore || words.length === 0 });
+        pending = []; spaceBefore = false;
+      }
+      pending.forEach(function (c) {
+        words.push({ text: "♪", chord: c, seg: c.idx, order: order++, spaceBefore: true });
+        lastSeg = c.idx;
+      });
+      if (words.length) gk.lines.push({ words: words });
+    });
+    if (!gk.lines.length && seq.length)
+      gk.lines.push({ words: seq.map(function (t, i) {
+        return { text: "♪", chord: { token: t, idx: i }, seg: i, order: i, spaceBefore: true };
+      }) });
+    if (!gk.sections.length || gk.sections[0].chordIdx > 0)
+      gk.sections.unshift({ label: "Inizio", chordIdx: 0 });
+    if (gk.sections.length === 1 && seq.length > 32)
+      for (var b = 16; b < seq.length; b += 16)
+        gk.sections.push({ label: "Battuta " + (b + 1), chordIdx: b });
+    var seen = {};
+    gk.sections = gk.sections.filter(function (x) {
+      if (seen[x.chordIdx]) return false; seen[x.chordIdx] = 1; return true;
+    });
+  }
+  function gkShape(token) {
+    var p = parseChordB(token); if (!p) return null;
+    var semi = ((p.semi + displayShift()) % 12 + 12) % 12;
+    var suf = p.suffix || "";
+    var kind = isMinor(suf) ? (/7|9/.test(suf) ? "m7" : "m")
+      : /maj7|7\+/.test(suf) ? "maj7" : /7|9|11|13/.test(suf) ? "7"
+      : /sus/.test(suf) ? "sus4" : "maj";
+    var open = {
+      "0:maj": [[-1,3,2,0,1,0],[0,3,2,0,1,0]], "2:maj": [[-1,-1,0,2,3,2],[0,0,0,1,3,2]],
+      "4:maj": [[0,2,2,1,0,0],[0,2,3,1,0,0]], "7:maj": [[3,2,0,0,0,3],[2,1,0,0,0,3]],
+      "9:maj": [[-1,0,2,2,2,0],[0,0,1,2,3,0]], "5:maj": [[1,3,3,2,1,1],[1,3,4,2,1,1]],
+      "2:m": [[-1,-1,0,2,3,1],[0,0,0,2,3,1]], "4:m": [[0,2,2,0,0,0],[0,2,3,0,0,0]],
+      "9:m": [[-1,0,2,2,1,0],[0,0,2,3,1,0]],
+      "0:7": [[-1,3,2,3,1,0],[0,3,2,4,1,0]], "2:7": [[-1,-1,0,2,1,2],[0,0,0,2,1,3]],
+      "4:7": [[0,2,0,1,0,0],[0,2,0,1,0,0]], "7:7": [[3,2,0,0,0,1],[3,2,0,0,0,1]],
+      "9:7": [[-1,0,2,0,2,0],[0,0,2,0,3,0]], "11:7": [[-1,2,1,2,0,2],[0,2,1,3,0,4]],
+      "9:m7": [[-1,0,2,0,1,0],[0,0,2,0,1,0]], "4:m7": [[0,2,2,0,3,0],[0,1,2,0,3,0]],
+      "2:m7": [[-1,-1,0,2,1,1],[0,0,0,2,1,1]],
+      "0:maj7": [[-1,3,2,0,0,0],[0,3,2,0,0,0]], "5:maj7": [[-1,-1,3,2,1,0],[0,0,3,2,1,0]],
+      "7:maj7": [[3,2,0,0,0,2],[2,1,0,0,0,3]],
+      "2:sus4": [[-1,-1,0,2,3,3],[0,0,0,1,3,4]], "9:sus4": [[-1,0,2,2,3,0],[0,0,1,2,3,0]],
+      "4:sus4": [[0,2,2,2,0,0],[0,2,3,4,0,0]]
+    };
+    var hit = open[semi + ":" + kind];
+    if (hit) return { frets: hit[0], fingers: hit[1] };
+    var fE = ((semi - 4) % 12 + 12) % 12, fA = ((semi - 9) % 12 + 12) % 12;
+    var eShapes = { maj: [[0,2,2,1,0,0],[1,3,4,2,1,1]], m: [[0,2,2,0,0,0],[1,3,4,1,1,1]],
+      "7": [[0,2,0,1,0,0],[1,3,1,2,1,1]], m7: [[0,2,0,0,0,0],[1,3,1,1,1,1]],
+      maj7: [[0,2,1,1,0,0],[1,3,2,2,1,1]], sus4: [[0,2,2,2,0,0],[1,3,4,2,1,1]] };
+    var aShapes = { maj: [[-1,0,2,2,2,0],[0,1,2,3,4,1]], m: [[-1,0,2,2,1,0],[0,1,3,4,2,1]],
+      "7": [[-1,0,2,0,2,0],[0,1,3,1,4,1]], m7: [[-1,0,2,0,1,0],[0,1,3,1,2,1]],
+      maj7: [[-1,0,2,1,2,0],[0,1,3,2,4,1]], sus4: [[-1,0,2,2,3,0],[0,1,2,3,4,1]] };
+    var useE = fE > 0 && (fA === 0 || fE <= fA);
+    var f = useE ? fE : (fA || 12), base = useE ? eShapes[kind] : aShapes[kind];
+    return { frets: base[0].map(function (x) { return x < 0 ? -1 : x + f; }),
+             fingers: base[1].slice() };
+  }
+  function gkDiagram(token, label) {
+    var wrap = el("div", "gk-diagram");
+    wrap.appendChild(el("div", "gk-diagram-name", label));
+    var sh = gkShape(token);
+    if (!sh) { wrap.appendChild(el("div", "gk-diagram-none", "—")); return wrap; }
+    var pos = sh.frets.filter(function (x) { return x > 0; });
+    var baseFret = !pos.length || Math.max.apply(null, pos) <= 4 ? 1
+      : Math.min.apply(null, pos);
+    if (baseFret > 1 && Math.max.apply(null, pos) - baseFret > 3) baseFret = Math.max.apply(null, pos) - 3;
+    var NS = "http://www.w3.org/2000/svg";
+    var svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 72 96"); svg.setAttribute("class", "gk-svg");
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", "Diagramma accordo " + label + ", tasti " +
+      sh.frets.map(function (x) { return x < 0 ? "x" : x; }).join(" "));
+    function node(tag, attrs, text) {
+      var n = document.createElementNS(NS, tag);
+      for (var k in attrs) n.setAttribute(k, attrs[k]);
+      if (text) n.textContent = text;
+      svg.appendChild(n); return n;
+    }
+    for (var si = 0; si < 6; si++) {
+      var x = 8 + si * 11.2;
+      node("line", { x1: x, y1: 18, x2: x, y2: 86, "class": "gk-string" });
+      var fr = sh.frets[si];
+      node("text", { x: x, y: 12, "class": "gk-xo", "text-anchor": "middle" },
+           fr < 0 ? "×" : fr === 0 ? "○" : "");
+      if (fr > 0) {
+        var row = fr - baseFret;
+        if (row >= 0 && row < 4) {
+          node("circle", { cx: x, cy: 26.5 + row * 17, r: 7.5, "class": "gk-dot" });
+          if (sh.fingers[si])
+            node("text", { x: x, y: 30 + row * 17, "class": "gk-finger",
+                           "text-anchor": "middle" }, String(sh.fingers[si]));
+        }
+      }
+    }
+    for (var fi = 0; fi < 5; fi++)
+      node("line", { x1: 8, y1: 18 + fi * 17, x2: 64, y2: 18 + fi * 17,
+                     "class": fi === 0 && baseFret === 1 ? "gk-nut" : "gk-fret" });
+    if (baseFret > 1)
+      node("text", { x: 69, y: 30, "class": "gk-basefret", "text-anchor": "end" },
+           baseFret + "°");
+    wrap.appendChild(svg);
+    return wrap;
+  }
+  function gkJump(idx) {
+    if (!seq.length) return;
+    idx = Math.max(0, Math.min(seq.length - 1, idx));
+    ensureCtx();
+    if (settings.mode === "seguimi") setPosition(idx, "manuale");
+    else if (playing) { if (samplesLoaded) startFrom(idx); }
+    else { paused = true; pausedBar = idx; currentBar = -1; barProgress = 0; }
+    gk.renderKey = "";
+    updateUi();
+  }
+  function buildGkDom() {
+    if (gk.els.root) return;
+    var root = el("div", "guitaraoke hidden"); root.id = "guitaraoke";
+    root.setAttribute("role", "dialog");
+    root.setAttribute("aria-label", "Guitaraoke, testo grande a tempo");
+    var head = el("div", "gk-head");
+    head.appendChild(el("strong", "gk-brand", "🎤 Guitaraoke"));
+    gk.els.title = el("span", "gk-title", ""); head.appendChild(gk.els.title);
+    gk.els.pos = el("span", "gk-pos", ""); head.appendChild(gk.els.pos);
+    gk.els.close = el("button", "chip banda-close-big", "× Chiudi");
+    gk.els.close.setAttribute("aria-label", "Chiudi il Guitaraoke");
+    head.appendChild(gk.els.close);
+    root.appendChild(head);
+    gk.els.sections = el("div", "gk-sections"); root.appendChild(gk.els.sections);
+    var stage = el("div", "gk-stage");
+    gk.els.diagrams = el("div", "gk-diagrams"); stage.appendChild(gk.els.diagrams);
+    var lines = el("div", "gk-lines");
+    gk.els.line = el("div", "gk-line"); lines.appendChild(gk.els.line);
+    gk.els.nextLine = el("div", "gk-nextline"); lines.appendChild(gk.els.nextLine);
+    stage.appendChild(lines);
+    gk.els.count = el("div", "gk-count hidden", ""); stage.appendChild(gk.els.count);
+    root.appendChild(stage);
+    var bar = el("div", "gk-barwrap");
+    gk.els.beats = [];
+    for (var bi = 0; bi < 4; bi++) {
+      var beat = el("span", "gk-beat", String(bi + 1)); gk.els.beats.push(beat);
+      bar.appendChild(beat);
+    }
+    var track = el("div", "gk-track");
+    gk.els.fill = el("div", "gk-fill"); track.appendChild(gk.els.fill);
+    bar.appendChild(track);
+    root.appendChild(bar);
+    var controls = el("div", "gk-controls");
+    gk.els.base = el("button", "banda-base-big gk-ctl", "▶ BASE MIDI");
+    gk.els.follow = el("button", "banda-base-big banda-gk-big gk-ctl", "🎤 Seguimi");
+    gk.els.prev = el("button", "chip gk-chip", "‹ Accordo");
+    gk.els.next = el("button", "chip gk-chip", "Accordo ›");
+    gk.els.bpmDown = el("button", "chip gk-chip", "BPM −");
+    gk.els.bpmVal = el("span", "gk-bpm", "");
+    gk.els.bpmUp = el("button", "chip gk-chip", "BPM +");
+    gk.els.loop = el("button", "chip gk-chip", "Loop");
+    gk.els.stop = el("button", "chip banda-stop gk-chip", "■ Stop");
+    [gk.els.base, gk.els.follow, gk.els.prev, gk.els.next, gk.els.bpmDown,
+     gk.els.bpmVal, gk.els.bpmUp, gk.els.loop, gk.els.stop]
+      .forEach(function (n) { controls.appendChild(n); });
+    root.appendChild(controls);
+    root.appendChild(el("p", "gk-note",
+      "Parole arancioni = già cantate, azzurre = in arrivo. Dentro una battuta " +
+      "si accendono in proporzione tra un accordo e il prossimo: è una stima dal " +
+      "foglio accordi. Segue Base MIDI e Seguimi (trasposizione e capotasto compresi); " +
+      "con la base YouTube non si aggancia, perché non ha i tempi delle parole."));
+    document.body.appendChild(root);
+    gk.els.root = root;
+    gk.els.close.addEventListener("click", closeGuitaraoke);
+    gk.els.base.addEventListener("click", startBase);
+    gk.els.follow.addEventListener("click", function () {
+      if (followActive) { stopListening(true); return; }
+      setMode("seguimi"); startListening();
+    });
+    gk.els.prev.addEventListener("click", function () { gkJump(displayIndex() - 1); });
+    gk.els.next.addEventListener("click", function () { gkJump(displayIndex() + 1); });
+    function bpmBy(d) {
+      settings.bpm = Math.min(160, Math.max(50, settings.bpm + d)); saveSettings();
+      if (els.bpm) { els.bpm.value = String(settings.bpm);
+        els.bpmVal.textContent = settings.bpm + " BPM"; }
+      updateUi();
+    }
+    gk.els.bpmDown.addEventListener("click", function () { bpmBy(-2); });
+    gk.els.bpmUp.addEventListener("click", function () { bpmBy(2); });
+    gk.els.loop.addEventListener("click", function () {
+      settings.loop = !settings.loop; saveSettings();
+      if (els.loopBtn) els.loopBtn.setAttribute("aria-pressed", settings.loop ? "true" : "false");
+      updateUi();
+    });
+    gk.els.stop.addEventListener("click", function () { stopAll(); });
+  }
+  function openGuitaraoke() {
+    buildDom(); buildGkDom(); ensureCtx();
+    if (!syncSong()) return;
+    showMini(); /* banda pronta dietro, Guitaraoke davanti a schermo intero */
+    if (seq.length && !samplesLoaded && !samplesLoading) loadSamples(false);
+    gkBuildData();
+    gk.open = true; gk.renderKey = "";
+    gk.els.root.classList.remove("hidden");
+    document.body.classList.add("gk-open");
+    gkRenderSections();
+    gkRender();
+    updateUi();
+  }
+  function closeGuitaraoke() {
+    gk.open = false;
+    if (gk.els.root) gk.els.root.classList.add("hidden");
+    document.body.classList.remove("gk-open");
+  }
+  function gkRenderSections() {
+    if (!gk.els.sections) return;
+    gk.els.sections.innerHTML = "";
+    gk.sections.forEach(function (sec) {
+      var b = el("button", "chip gk-section", sec.label);
+      b.addEventListener("click", function () { gkJump(sec.chordIdx); });
+      gk.els.sections.appendChild(b);
+    });
+  }
+  function gkRenderLine(container, line, curOrder, isCurrent) {
+    container.innerHTML = "";
+    if (!line) return;
+    line.words.forEach(function (w) {
+      if (w.spaceBefore && container.childNodes.length)
+        container.appendChild(document.createTextNode(" "));
+      var span = el("span", "gk-word");
+      if (w.chord) span.appendChild(el("span", "gk-chord", chordName(w.chord.token)));
+      var txt = el("span", "gk-wordtext", w.text);
+      if (isCurrent) {
+        txt.classList.add(w.order < curOrder ? "sung" :
+                          w.order === curOrder ? "now" : "upcoming");
+        if (w.order === curOrder) span.classList.add("now-wrap");
+      }
+      span.appendChild(txt);
+      container.appendChild(span);
+    });
+  }
+  function gkRender() {
+    if (!gk.open || !gk.els.root) return;
+    gkBuildData();
+    var idx = seq.length ? displayIndex() : 0;
+    var segWords = [];
+    gk.lines.forEach(function (l) { l.words.forEach(function (w) {
+      if (w.seg === idx) segWords.push(w); }); });
+    var active = playing || followActive;
+    var curOrder = -1;
+    if (segWords.length && countInBeat === 0) {
+      var pos = active ? Math.floor(Math.min(0.999, Math.max(0, barProgress)) * segWords.length) : 0;
+      curOrder = segWords[Math.min(segWords.length - 1, pos)].order;
+    }
+    var curLine = 0;
+    for (var li = 0; li < gk.lines.length; li++) {
+      if (gk.lines[li].words.some(function (w) { return w.seg === idx; })) { curLine = li; break; }
+      if (gk.lines[li].words.some(function (w) { return w.seg < idx; })) curLine = li;
+    }
+    gk.curLine = curLine;
+    var curWord = null;
+    gk.lines.forEach(function (l) { l.words.forEach(function (w) {
+      if (w.order === curOrder) curWord = w; }); });
+    gk.curWordText = curWord ? curWord.text : "";
+    var rKey = [songId, idx, curLine, curOrder, countInBeat, settings.mode,
+                playing, followActive, settings.bpm, settings.loop].join(":");
+    /* barra e tempi si muovono a ogni tick, il resto solo ai cambi */
+    gk.els.fill.style.width = Math.round((active ? barProgress : 0) * 100) + "%";
+    gk.els.beats.forEach(function (beat, i) {
+      beat.classList.toggle("on", active && i <= barBeat);
+      beat.classList.toggle("now", active && i === barBeat);
+    });
+    if (rKey === gk.renderKey) return;
+    gk.renderKey = rKey;
+    gk.els.title.textContent = songTitle;
+    gk.els.pos.textContent = seq.length
+      ? "Battuta " + (idx + 1) + " di " + seq.length + " · " + settings.bpm + " BPM" : "";
+    gkRenderLine(gk.els.line, gk.lines[curLine], curOrder, true);
+    gkRenderLine(gk.els.nextLine, gk.lines[curLine + 1], -1, false);
+    gk.els.diagrams.innerHTML = "";
+    if (seq.length) {
+      gk.els.diagrams.appendChild(gkDiagram(seq[idx], chordName(seq[idx])));
+      if (idx + 1 < seq.length) {
+        var nx = gkDiagram(seq[idx + 1], "→ " + chordName(seq[idx + 1]));
+        nx.classList.add("gk-diagram-next");
+        gk.els.diagrams.appendChild(nx);
+      }
+    }
+    gk.els.count.textContent = countInBeat > 0 ? String(countInBeat) : "";
+    gk.els.count.classList.toggle("hidden", !(countInBeat > 0 && playing));
+    gk.els.base.textContent = settings.mode === "base" && playing ? "❚❚ BASE MIDI"
+      : settings.mode === "base" && paused ? "▶ BASE MIDI · riprendi" : "▶ BASE MIDI";
+    gk.els.follow.textContent = followActive ? "❚❚ Ferma ascolto" : "🎤 Seguimi";
+    gk.els.bpmVal.textContent = settings.bpm + " BPM";
+    gk.els.loop.setAttribute("aria-pressed", settings.loop ? "true" : "false");
+    gk.els.loop.classList.toggle("active", settings.loop);
+    gk.els.sections.querySelectorAll(".gk-section").forEach(function (b, i) {
+      var sec = gk.sections[i], nextSec = gk.sections[i + 1];
+      b.classList.toggle("active", !!sec && idx >= sec.chordIdx &&
+        (!nextSec || idx < nextSec.chordIdx));
+    });
+  }
+
   var openBtn = document.getElementById("bandaBtn");
   if (openBtn) openBtn.addEventListener("click", openPanel);
+  var gkOpenBtn = document.getElementById("guitaraokeBtn");
+  if (gkOpenBtn) gkOpenBtn.addEventListener("click", openGuitaraoke);
 
   function rms() {
     if (!analyser) return 0;
@@ -2187,6 +2546,8 @@
 
   window.BandaLive = {
     open: openPanel,
+    openGuitaraoke: openGuitaraoke,
+    closeGuitaraoke: closeGuitaraoke,
     close: closePanel,
     togglePlay: function () { togglePlay(false); },
     stop: stopAll,
@@ -2280,6 +2641,9 @@
           sinceOnsetMs: lastOnsetAt ? Math.round(nowMs() - lastOnsetAt) : null,
           minPosMs: Math.round(minPosMs()) },
         seqWords: seqWords.slice(),
+        guitaraoke: { open: gk.open, line: gk.curLine, word: gk.curWordText,
+          sections: gk.sections.map(function (x) { return x.label; }),
+          lines: gk.lines.length },
         youtube: { playing: ytPlaying, videoId: ytVideoId,
           saved: ytSaved(), songKey: ytSongKey(),
           embedSrc: els.ytFrame ? (els.ytFrame.getAttribute("src") || null) : null,

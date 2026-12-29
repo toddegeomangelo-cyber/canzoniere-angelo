@@ -523,3 +523,71 @@ html[data-theme="light"] .glow{opacity:.35}
   .banda-yt-dock{left:.6rem;right:.6rem;width:auto;bottom:calc(.6rem + env(safe-area-inset-bottom));z-index:49}
 }
 @media print{.banda-yt-dock{display:none!important}}
+
+/* Guitaraoke: schermo intero, testo grande a tempo (29/12/2026) */
+.guitaraoke-open-btn{background:#6d28d9;color:#fff;border-color:#a78bfa;font-weight:800}
+.banda-gk-big{background:#6d28d9;color:#fff}
+.banda-mini .banda-gk-big{font-size:1rem;padding:.62rem .3rem}
+body.gk-open{overflow:hidden}
+.guitaraoke{position:fixed;inset:0;z-index:80;background:#120d1f;color:#f5f0ff;
+  display:flex;flex-direction:column;gap:.7rem;overflow-y:auto;
+  padding:1rem clamp(1rem,4vw,3rem) calc(1rem + env(safe-area-inset-bottom))}
+.guitaraoke.hidden{display:none}
+.gk-head{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}
+.gk-brand{font-family:Boska,Georgia,serif;font-size:1.7rem;color:#c4b5fd}
+.gk-title{font-size:1.25rem;font-weight:700}
+.gk-pos{color:#b8a9d9;font-family:"Geist Mono",ui-monospace,monospace}
+.gk-head .chip{margin-left:auto}
+.gk-sections{display:flex;gap:.45rem;overflow-x:auto;padding-bottom:.2rem;scrollbar-width:thin}
+.gk-section{flex:none;white-space:nowrap}
+.gk-section.active{background:#6d28d9;color:#fff;border-color:#a78bfa}
+.gk-stage{flex:1;display:flex;align-items:center;gap:clamp(1rem,3vw,2.5rem);position:relative;min-height:0}
+.gk-diagrams{display:flex;flex-direction:column;gap:.8rem;flex:none}
+.gk-diagram{background:#1e1533;border:1px solid #4c3575;border-radius:16px;padding:.5rem .6rem;text-align:center}
+.gk-diagram-next{opacity:.65;transform:scale(.88)}
+.gk-diagram-name{font-family:"Geist Mono",ui-monospace,monospace;font-weight:800;font-size:1.3rem;color:#fbbf24}
+.gk-svg{width:84px;height:auto;display:block}
+.gk-string,.gk-fret{stroke:#8b7bb8;stroke-width:1}
+.gk-nut{stroke:#f5f0ff;stroke-width:4}
+.gk-dot{fill:#f97316}
+.gk-finger{fill:#fff;font-size:10px;font-weight:800}
+.gk-xo{fill:#b8a9d9;font-size:11px}
+.gk-basefret{fill:#b8a9d9;font-size:10px}
+.gk-lines{flex:1;min-width:0}
+.gk-line{font-size:clamp(2rem,5.2vw,4.2rem);font-weight:800;line-height:1.55;overflow-wrap:anywhere}
+.gk-word{display:inline-block;position:relative;padding-top:.55em}
+.gk-chord{position:absolute;left:0;top:0;font-family:"Geist Mono",ui-monospace,monospace;
+  font-size:.42em;font-weight:800;color:#fbbf24;white-space:nowrap}
+.gk-wordtext{color:#7dd3fc;transition:color .15s ease}
+.gk-wordtext.sung{color:#fb923c}
+.gk-wordtext.now{color:#fff;background:#ea580c;border-radius:.18em;padding:0 .08em;
+  box-shadow:0 0 22px rgba(234,88,12,.65)}
+.gk-nextline{margin-top:1.2rem;font-size:clamp(1.25rem,3vw,2.1rem);font-weight:600;
+  line-height:1.55;color:#8ea6c8;opacity:.75;overflow-wrap:anywhere}
+.gk-nextline .gk-chord{color:#a78bfa}
+.gk-count{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;
+  font-size:clamp(7rem,26vw,15rem);font-weight:900;color:#fbbf24;
+  text-shadow:0 0 60px rgba(251,191,36,.7)}
+.gk-count.hidden{display:none}
+.gk-barwrap{display:flex;align-items:center;gap:.6rem}
+.gk-beat{width:38px;height:38px;flex:none;border-radius:50%;display:grid;place-items:center;
+  font-family:"Geist Mono",ui-monospace,monospace;font-weight:800;color:#b8a9d9;
+  border:2px solid #4c3575;background:#1e1533;transition:all .15s ease}
+.gk-beat.on{color:#120d1f;background:#fbbf24;border-color:#fbbf24}
+.gk-beat.now{transform:scale(1.2);background:#ea580c;border-color:#ea580c;color:#fff}
+.gk-track{flex:1;height:14px;border-radius:999px;background:#1e1533;border:1px solid #4c3575;overflow:hidden}
+.gk-fill{height:100%;width:0;background:linear-gradient(90deg,#fbbf24,#ea580c);border-radius:999px}
+.gk-controls{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap}
+.gk-controls .gk-ctl{width:auto;flex:1 1 190px;margin:0}
+.gk-chip{padding:.65rem .9rem;font-weight:700}
+.gk-chip.active,.gk-controls .chip[aria-pressed="true"]{background:#6d28d9;color:#fff;border-color:#a78bfa}
+.gk-bpm{font-family:"Geist Mono",ui-monospace,monospace;font-weight:800;min-width:76px;text-align:center}
+.gk-note{color:#b8a9d9;font-size:.86rem;line-height:1.5;margin:0}
+@media(max-width:640px){
+  .gk-stage{flex-direction:column;align-items:stretch}
+  .gk-diagrams{flex-direction:row;justify-content:center}
+  .gk-svg{width:64px}
+  .gk-line{font-size:clamp(1.7rem,8vw,2.6rem)}
+  .banda-mini .banda-gk-big{flex:1 1 44%;width:auto}
+}
+@media print{.guitaraoke,.guitaraoke-open-btn{display:none!important}}
