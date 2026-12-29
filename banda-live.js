@@ -16,7 +16,7 @@
    API standard (AudioContext, decodeAudioData, fetch, localStorage):
    funziona su iPhone Safari, Chrome e Firefox su Windows. */
 (function () {
-  var VERSION = "20261229-1200";
+  var VERSION = "20261229-1230";
   var LS_KEY = "canzoniere-banda-live-v3"; /* v3: basso/piano/elettrica nuovi, mix rifatto */
 
   var INSTRUMENTS = [
@@ -172,6 +172,8 @@
   var voteKey = null, voteCount = 0, voteSince = 0, voteMisses = 0;
   var lastAdvanceAt = 0, lastTriggerAt = 0, lastOnsetAt = 0, blankUntil = 0;
   var prevMicLevel = 0, lastMargin = 0, lastCurScore = 0, lastNextScore = 0;
+  var mismatchSince = 0, recoveryPos = null, recoveryCount = 0, recoverySince = 0, recoveryMisses = 0;
+  function resetRecovery() { recoveryPos = null; recoveryCount = 0; recoverySince = 0; recoveryMisses = 0; }
   var testClockOffset = 0; /* solo hook di test: orologio virtuale */
   function nowMs() { return performance.now() + testClockOffset; }
   function resetVote() { voteKey = null; voteCount = 0; voteSince = 0; voteMisses = 0; }
@@ -974,7 +976,7 @@
     if (!seq.length) return;
     pos = Math.max(0, Math.min(seq.length - 1, pos));
     var nowT = nowMs();
-    if (source !== "inizio" && pos !== followPos && lastAdvanceAt) {
+    if (source === "microfono" && pos !== followPos && lastAdvanceAt) {
       var iv = (nowT - lastAdvanceAt) / 1000;
       if (iv > 0.9 && iv < 8) {
         advanceIntervals.push(iv);
@@ -983,7 +985,7 @@
     }
     followPos = pos;
     lastAdvanceAt = nowT;
-    resetVote();
+    resetVote(); resetRecovery(); mismatchSince = 0;
     clearTimeout(finalTimer);
     if (followActive || source === "manuale" || source === "test") {
       if (samplesLoaded) triggerPosition();
@@ -1080,7 +1082,10 @@
     }
     if (key !== nextKey) { miss(); uncertain(); updateDetectedUi(); return false; }
     /* candidato = prossimo accordo atteso: servono le prove vere */
-    var strong = ev ? (ev.margin >= 0.10 && ev.next >= 0.60) : confidence >= 0.6;
+    var stuckLong = now - lastAdvanceAt > Math.max(5000, estBarDur() * 2000);
+    var strong = ev ? (ev.margin >= 0.10 && ev.next >= 0.60) ||
+                      (stuckLong && ev.margin >= 0.05 && ev.next >= 0.55)
+                    : confidence >= 0.6;
     if (!strong) { miss(); uncertain(); updateDetectedUi(); return false; }
     uncertainSince = 0;
     if (now < blankUntil || now - lastAdvanceAt < minPosMs()) {
@@ -1094,7 +1099,8 @@
     if (voteKey === nextPos) voteCount++;
     else { voteKey = nextPos; voteCount = 1; voteSince = now; voteMisses = 0; }
     updateDetectedUi();
-    if (voteCount < 5 || now - voteSince < 520) return false;
+    if (voteCount < (stuckLong && ev && ev.margin < 0.10 ? 8 : 5) ||
+        now - voteSince < (stuckLong && ev && ev.margin < 0.10 ? 900 : 520)) return false;
     setPosition(nextPos, "microfono");
     if (remaining() > 0)
       setStatus("Ti seguo: sei su " + chordName(seq[followPos]) + " (" + (followPos + 1) + " di " + seq.length + ")" +
@@ -1162,7 +1168,7 @@
     prevMicLevel = data.level;
     if (data.level < 0.018) {
       /* silenzio: i voti NON sopravvivono (prima si accumulavano) */
-      resetVote(); detectedConf = 0; updateDetectedUi(); return;
+      resetVote(); resetRecovery(); mismatchSince = 0; detectedConf = 0; updateDetectedUi(); return;
     }
     if (!seq.length) return;
     var curScore = templateScore(data.chroma, seq[followPos]);
@@ -1172,8 +1178,58 @@
     var margin = sameNext ? 0 : nextScore - curScore;
     var best = (hasNext && !sameNext && margin > 0) ? seq[followPos + 1] : seq[followPos];
     var conf = Math.max(0, Math.min(1, margin > 0 ? nextScore : curScore));
-    processDetection(best, conf, data.level,
+    var advanced = processDetection(best, conf, data.level,
       { margin: margin, cur: curScore, next: sameNext ? curScore : nextScore, onset: onset });
+    if (advanced) return;
+    /* RECUPERO POSIZIONE (29/12/2026, Lalo: «dopo seconda strofa
+       piantato»). Se suoni un accordo che non e' ne' il corrente ne'
+       il prossimo (avanzamento perso, strofa ripetuta, salto tuo),
+       il confronto binario restava piantato per sempre. Ora: dopo
+       ~1,2 s di mismatch (o >7 s senza avanzare con corrente debole)
+       cerco l'accordo vero in una finestra avanti (pos+2..+28) e
+       indietro (pos-24..pos-1, strofa ripetuta). Salto di recupero
+       SOLO con pennata nuova, candidato forte (>=0,65) che batte
+       corrente/prossimo di >=0,12, 5 frame su >=520 ms: la banda
+       nelle casse (corrente forte) non puo' innescarlo. */
+    var mismatch = curScore < 0.60 && nextScore < 0.60;
+    if (mismatch) { if (!mismatchSince) mismatchSince = now; }
+    else mismatchSince = 0;
+    var stuck = now - lastAdvanceAt > 7000 && curScore < 0.65;
+    if (!((mismatchSince && now - mismatchSince > 1200) || stuck)) { resetRecovery(); return; }
+    var seen = {}, cand = null, candScore = 0;
+    function consider(i) {
+      var k = chordKey(seq[i]);
+      if (seen[k] || k === chordKey(seq[followPos])) return;
+      if (followPos + 1 < seq.length && k === chordKey(seq[followPos + 1])) return;
+      seen[k] = i;
+      var sc = templateScore(data.chroma, seq[i]);
+      if (sc > candScore) { candScore = sc; cand = i; }
+    }
+    for (var f = followPos + 2; f <= Math.min(seq.length - 1, followPos + 28); f++) consider(f);
+    for (var b = followPos - 1; b >= Math.max(0, followPos - 24); b--) consider(b);
+    if (cand !== null)
+      recoveryStep(cand, candScore, curScore, nextScore, data.level, onset);
+  }
+  function recoveryStep(candPos, candScore, curScore, nextScore, level, onset) {
+    var now = nowMs();
+    if (onset) lastOnsetAt = now;
+    var freshOnset = !!(lastOnsetAt && lastOnsetAt > lastAdvanceAt &&
+                        now - lastOnsetAt < Math.max(1800, minPosMs() + 1000));
+    if (!freshOnset || now < blankUntil || candScore < 0.65 ||
+        candScore - Math.max(curScore, nextScore) < 0.12) {
+      if (recoveryPos !== null) { recoveryMisses++; if (recoveryMisses > 1) resetRecovery(); }
+      return false;
+    }
+    if (recoveryPos === candPos) recoveryCount++;
+    else { recoveryPos = candPos; recoveryCount = 1; recoverySince = now; recoveryMisses = 0; }
+    if (recoveryCount < 5 || now - recoverySince < 520) return false;
+    var from = followPos;
+    setPosition(candPos, "recupero");
+    setStatus("Posizione recuperata: eri piantato su " + chordName(seq[from]) +
+      ", ti ho ritrovato su " + chordName(seq[followPos]) +
+      " (" + (followPos + 1) + " di " + seq.length + ")" +
+      (seqWords[followPos] ? " su «" + seqWords[followPos] + "»" : "") + ".");
+    return true;
   }
   function startListening() {
     buildDom();
@@ -1529,6 +1585,15 @@
         return { advances: advances, followPos: followPos };
       },
       advanceClock: function (ms) { testClockOffset += ms; return nowMs(); },
+      simulateRecovery: function (frames) {
+        ensureCtx(); if (!followActive) followActive = true;
+        var jumps = 0;
+        frames.forEach(function (f) {
+          testClockOffset += (f.dt == null ? 130 : f.dt);
+          if (recoveryStep(f.pos, f.score, f.cur, f.next, f.level == null ? 0.09 : f.level, !!f.onset)) jumps++;
+        });
+        return { jumps: jumps, followPos: followPos };
+      },
       injectChord: function (token, conf) {
         ensureCtx();
         if (!followActive) followActive = true; /* ascolto simulato, senza microfono */
