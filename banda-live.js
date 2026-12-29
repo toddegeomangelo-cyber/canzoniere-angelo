@@ -16,7 +16,7 @@
    API standard (AudioContext, decodeAudioData, fetch, localStorage):
    funziona su iPhone Safari, Chrome e Firefox su Windows. */
 (function () {
-  var VERSION = "20261229-1400";
+  var VERSION = "20261229-1215";
   var LS_KEY = "canzoniere-banda-live-v3"; /* v3: basso/piano/elettrica nuovi, mix rifatto */
 
   var INSTRUMENTS = [
@@ -159,6 +159,7 @@
   var instGain = {}, buffers = {}, readiness = {}, soloUntil = {}; /* id -> {state, ready, total} */
   var samplesLoading = false, samplesLoaded = false, samplesError = null;
   var seq = [], seqWords = [], songId = null, songTitle = "";
+  function isHeroes() { return songId === 255 || /^heroes$/i.test((songTitle || "").trim()); }
   var playing = false, paused = false, finished = false;
   var nextIndex = 0, nextTime = 0, timer = null, uiTimer = null;
   var pausedBar = 0, currentBar = -1, countInBeat = 0, barBeat = 0, barProgress = 0, highlightedIndex = -2;
@@ -805,7 +806,39 @@
       });
       drum(38, 3.75, 0.5);
     }
-    if (sparse) {
+    if (isHeroes() && !isFinal) {
+      /* Base dedicata Heroes (Bowie): Re maggiore, 113 BPM, inno
+         berlinese - basso pulsante in ottavi, batteria dritta,
+         piano in levare, pad/archi lunghi che crescono, cori nel
+         ritornello (accordi Do/Lam/Mim). Elettrica solo chiusura
+         finale, come da regola di Lalo. Segue trasposizione/capo
+         perche' usa gli accordi reali della sequenza. */
+      var chorus = /^(C|Do|Am|Lam|Em|Mim)/.test(token) || index >= seq.length - 8;
+      var lift = chorus ? 1.12 : (index < 4 ? 0.88 : 1);
+      drum(36, 0, 0.95 * lift); drum(36, 2, 0.9 * lift);
+      if (chorus) drum(36, 3.5, 0.6);
+      drum(38, 1, 0.92); if (!fill) drum(38, 3, 0.95); else fillDrums();
+      if (cycle === 0 && index >= 4) drum(49, 0, chorus ? 0.55 : 0.4);
+      for (var sh = 0; sh < 8; sh++) {
+        if (fill && sh >= 6) continue;
+        drum(sh === 7 && cycle === 3 ? 46 : 42, sh / 2, (sh % 2 ? 0.26 : 0.4) * lift);
+      }
+      for (var sb = 0; sb < 8; sb++)
+        bass(sb === 6 ? octave : bassRoot, sb / 2, 0.46,
+             (sb % 2 === 0 ? 0.95 : 0.78) * lift);
+      [0.5, 1.5, 2.5, 3.5].forEach(function (at) {
+        chord("piano", 60, at, 0.42, (chorus ? 0.42 : 0.36) * lift, false);
+      });
+      chord("piano", 60, 0, 0.8, 0.4 * lift, false);
+      chord("pad", 57, 0, 4, chorus ? 0.5 : 0.42, true, 0.5);
+      chord("archi", 62, 0, 4, chorus ? 0.52 : 0.36, true, 0.6);
+      if (chorus) chord("cori", 62, 0, 4, 0.44, true, 0.5);
+      if (index >= 8) {
+        var tonesH = chordTones(token, 74);
+        push("xilofono", tonesH[tonesH.length - 1], 0, 3.6, chorus ? 0.34 : 0.26,
+             { sustain: true, attack: 0.4, loop: true });
+      }
+    } else if (sparse) {
       bass(bassRoot, 0, 3.4, 0.85); approach(3.5, 0.5);
       chord("piano", 60, 0, 2.6, 0.45, false);
       chord("piano", 60, 2.5, 1.4, 0.34, false);
@@ -1836,6 +1869,12 @@
       stopAll();
       songId = song.id; songTitle = song.title || "";
       seq = extractSequence(song);
+      if (isHeroes()) { /* tempo e stile veri del brano */
+        settings.bpm = 113; settings.style = "rock"; saveSettings();
+        if (els.bpm) { els.bpm.value = "113"; els.bpmVal.textContent = "113 BPM"; }
+        if (els.styleSeg) els.styleSeg.querySelectorAll("button").forEach(function (x) {
+          x.classList.toggle("active", x.dataset.style === "rock"); });
+      }
       currentBar = -1; followPos = 0; advanceIntervals = []; occMap = []; occSeqKey = "";
       detectedName = "—"; detectedConf = 0;
       if (panelOpen()) {
