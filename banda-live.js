@@ -16,7 +16,7 @@
    API standard (AudioContext, decodeAudioData, fetch, localStorage):
    funziona su iPhone Safari, Chrome e Firefox su Windows. */
 (function () {
-  var VERSION = "20261229-1230";
+  var VERSION = "20261229-1245";
   var LS_KEY = "canzoniere-banda-live-v3"; /* v3: basso/piano/elettrica nuovi, mix rifatto */
 
   var INSTRUMENTS = [
@@ -39,7 +39,7 @@
       if (saved.style) settings.style = saved.style;
       settings.loop = !!saved.loop;
       settings.countIn = saved.countIn !== false;
-      if (saved.mode === "automatico" || saved.mode === "seguimi") settings.mode = saved.mode;
+      if (["automatico","seguimi","base"].indexOf(saved.mode) >= 0) settings.mode = saved.mode;
       if (saved.inst) INSTRUMENTS.forEach(function (i) {
         if (saved.inst[i.id]) settings.inst[i.id] = {
           on: !!saved.inst[i.id].on,
@@ -207,7 +207,7 @@
 
     var modeRow = el("div", "banda-row");
     els.modeSeg = el("div", "segmented banda-modes");
-    [["seguimi", "Seguimi mentre suono"], ["automatico", "Automatico BPM"]].forEach(function (pair) {
+    [["base", "Base MIDI (segue la base)"], ["seguimi", "Seguimi mentre suono"], ["automatico", "Automatico BPM"]].forEach(function (pair) {
       var b = el("button", "", pair[1]);
       b.dataset.mode = pair[0];
       if (settings.mode === pair[0]) b.classList.add("active");
@@ -278,10 +278,11 @@
     els.stopBtn = el("button", "chip banda-stop", "■ Stop");
     els.restartBtn = el("button", "chip", "↺ Riparti");
     els.loopBtn = el("button", "chip", "Loop");
+    els.midiBtn = el("button", "chip banda-midi", "⬇ Base MIDI");
     els.loopBtn.setAttribute("aria-pressed", settings.loop ? "true" : "false");
     els.countBtn = el("button", "chip", "Count-in");
     els.countBtn.setAttribute("aria-pressed", settings.countIn ? "true" : "false");
-    [els.playBtn, els.stopBtn, els.restartBtn, els.loopBtn, els.countBtn].forEach(function (b) { transport.appendChild(b); });
+    [els.playBtn, els.stopBtn, els.restartBtn, els.loopBtn, els.countBtn, els.midiBtn].forEach(function (b) { transport.appendChild(b); });
     sheet.appendChild(transport);
 
     var tempo = el("div", "banda-row");
@@ -349,6 +350,8 @@
     sheet.appendChild(els.retryBtn);
     var note = el("p", "banda-note",
       "«Seguimi mentre suono»: il microfono riconosce la posizione degli accordi nel brano selezionato e la banda interviene da sola. " +
+      "«Base MIDI»: base generata dagli accordi del brano selezionato (tempo e tonalità reali, " +
+      "trasposizione inclusa, capo escluso dal suono): la banda segue la base, niente microfono. " +
       "«Automatico BPM»: playback a tempo fisso per provare senza microfono, 1 accordo = 1 battuta 4/4, " +
       "con la trasposizione corrente applicata (col capotasto suona la tonalità trasposta, " +
       "sul foglio restano le forme). A fine sequenza: chiusura finale, poi stop o loop. " +
@@ -393,6 +396,7 @@
       settings.loop = !settings.loop; saveSettings();
       els.loopBtn.setAttribute("aria-pressed", settings.loop ? "true" : "false");
     });
+    els.midiBtn.addEventListener("click", function () { downloadMidi(); });
     els.countBtn.addEventListener("click", function () {
       settings.countIn = !settings.countIn; saveSettings();
       els.countBtn.setAttribute("aria-pressed", settings.countIn ? "true" : "false");
@@ -886,6 +890,182 @@
     updateUi();
   }
 
+  /* ---------- base MIDI generata dal brano selezionato ----------
+     Accordi della sequenza del brano, tempo BPM impostato, tonalita'
+     REALE (trasposizione inclusa, capotasto escluso: col capo le forme
+     suonano gia' in tonalita'). La banda in modalita' Base segue questa
+     timeline deterministica, niente microfono. File .mid scaricabile:
+     tracce separate batteria/basso/piano/pad/archi/xilofono/cori e
+     elettrica SOLO sulla chiusura finale. */
+  function midiKeySignature() {
+    if (!seq.length) return { sf: 0, minor: 0 };
+    var last = parseChordB(seq[seq.length - 1]);
+    var pc = ((last.semi + soundingShift()) % 12 + 12) % 12;
+    var minor = isMinor(last.suffix) ? 1 : 0;
+    var majorPc = minor ? (pc + 3) % 12 : pc;
+    var sfByPc = { 0: 0, 7: 1, 2: 2, 9: 3, 4: 4, 11: 5, 6: 6, 5: -1, 10: -2, 3: -3, 8: -4, 1: -5 };
+    return { sf: sfByPc[majorPc] || 0, minor: minor };
+  }
+  function buildMidi() {
+    if (!seq.length) return null;
+    var PPQ = 480, BAR = PPQ * 4, STEP = PPQ / 2;
+    var tracks = []; /* {name, ch, program, events:[{tick, bytes}]} */
+    function track(name, ch, program) {
+      var t = { name: name, ch: ch, program: program, events: [] };
+      tracks.push(t); return t;
+    }
+    var trDrums = track("Batteria", 9, null);
+    var trBass = track("Basso", 0, 33);
+    var trPiano = track("Piano", 1, 0);
+    var trPad = track("Pad", 2, 89);
+    var trStrings = track("Archi", 3, 48);
+    var trXylo = track("Xilofono", 4, 13);
+    var trChoir = track("Cori", 5, 52);
+    var trGtr = track("Elettrica (solo chiusura finale)", 6, 30);
+    var byId = { batteria: trDrums, basso: trBass, piano: trPiano, pad: trPad,
+                 archi: trStrings, xilofono: trXylo, cori: trChoir, elettrica: trGtr };
+    function note(id, midi, tick, durTicks, vel) {
+      if (!settings.inst[id].on) return;
+      midi = Math.max(0, Math.min(127, Math.round(midi)));
+      var t = byId[id], v = Math.max(1, Math.min(127,
+        Math.round(vel * 127 * (0.35 + 0.65 * settings.inst[id].vol))));
+      t.events.push({ tick: tick, bytes: [0x90 | t.ch, midi, v] });
+      t.events.push({ tick: tick + Math.max(30, durTicks - 10), bytes: [0x80 | t.ch, midi, 0] });
+    }
+    function chordNotesMidi(id, token, base, tick, durTicks, vel) {
+      chordTones(token, base).forEach(function (midi, i) {
+        note(id, midi, tick + i * 7, durTicks, vel * (1 - i * 0.08));
+      });
+    }
+    var totalBars = seq.length + 1; /* + battuta di chiusura finale */
+    for (var bar = 0; bar < totalBars; bar++) {
+      var isFinal = bar === totalBars - 1;
+      var token = seq[Math.min(bar, seq.length - 1)];
+      var t0 = bar * BAR;
+      var bassRoot = rootMidi(token, 36); if (bassRoot > 41) bassRoot -= 12;
+      var fifth = bassRoot + 7, style = settings.style;
+      function drum(midi, step, vel) { note("batteria", midi, t0 + step * STEP, STEP, vel); }
+      function bass(midi, step, durSteps, vel) { note("basso", midi, t0 + step * STEP, durSteps * STEP, vel); }
+      if (isFinal) {
+        drum(49, 0, 0.75); drum(36, 0, 1); drum(43, 4, 0.7); drum(45, 5, 0.7); drum(47, 6, 0.8); drum(38, 7, 0.6);
+        bass(bassRoot, 0, 7.6, 0.95);
+        chordNotesMidi("piano", token, 60, t0, BAR, 0.5);
+        chordNotesMidi("pad", token, 57, t0, BAR, 0.4);
+        chordNotesMidi("archi", token, 60, t0, BAR, 0.4);
+        chordNotesMidi("cori", token, 62, t0, BAR, 0.4);
+        /* elettrica solo qui: frase sulla scala dell'accordo finale */
+        var p = parseChordB(token);
+        var scale = /dim|°|ø/.test(p.suffix) ? [0, 3, 6, 9, 12, 15]
+          : isMinor(p.suffix) ? [0, 3, 5, 7, 10, 12, 15]
+          : /7\+|maj7|maj9/.test(p.suffix) ? [0, 2, 4, 7, 11, 12, 16]
+          : /7|9|11|13/.test(p.suffix) ? [0, 2, 4, 7, 9, 10, 12]
+          : [0, 2, 4, 7, 9, 12, 16];
+        var leadRoot = 64 + (((p.semi + soundingShift()) % 12) + 12) % 12;
+        if (leadRoot > 70) leadRoot -= 12;
+        [[4, 0, 3], [3, 3, 1], [2, 4, 1], [5, 5, 3]].forEach(function (n) {
+          note("elettrica", leadRoot + scale[n[0]], t0 + n[1] * STEP, n[2] * STEP, 0.85);
+        });
+      } else if (style === "rock") {
+        [0, 4, 6].forEach(function (st) { drum(36, st, 0.95); });
+        [2, 6].forEach(function (st) { drum(38, st, 0.9); });
+        if (bar % 4 === 0) drum(49, 0, 0.5);
+        for (var s1 = 0; s1 < 8; s1++) drum(s1 === 7 ? 46 : 42, s1, s1 % 2 ? 0.32 : 0.45);
+        [0, 2, 3, 4, 6, 7].forEach(function (st) { bass(st === 6 ? fifth : bassRoot, st, st === 7 ? 0.8 : 1.7, 0.85); });
+        [0, 3, 4].forEach(function (st) { chordNotesMidi("piano", token, 60, t0 + st * STEP, STEP * 2.2, 0.4); });
+        chordNotesMidi("pad", token, 57, t0, BAR, 0.34);
+        chordNotesMidi("archi", token, 60, t0, BAR, 0.36);
+        chordNotesMidi("cori", token, 62, t0, BAR, 0.36);
+        var tones = chordTones(token, 72);
+        [0, 2, 4, 6].forEach(function (st, i) { note("xilofono", tones[i % tones.length], t0 + st * STEP, STEP * 2, 0.4); });
+      } else if (style === "ballata") {
+        drum(36, 0, 0.8); drum(38, 4, 0.65);
+        [0, 2, 4, 6].forEach(function (st) { drum(51, st, 0.34); });
+        bass(bassRoot, 0, 3.8, 0.9); bass(fifth, 4, 3.8, 0.8);
+        var ct = chordTones(token, 60);
+        var arp = [ct[0] - 12, ct[2] || ct[0], ct[1] + 12, (ct[2] || ct[0]) + 12, ct[1] + 12, ct[2] || ct[0]];
+        for (var s3 = 0; s3 < 8; s3++) note("piano", arp[s3 % arp.length], t0 + s3 * STEP, STEP * 3.2, s3 === 0 ? 0.5 : 0.4);
+        chordNotesMidi("pad", token, 57, t0, BAR, 0.4);
+        chordNotesMidi("archi", token, 60, t0, BAR, 0.42);
+        chordNotesMidi("cori", token, 62, t0, BAR, 0.4);
+      } else {
+        drum(36, 0, 0.85); drum(36, 4, 0.7); drum(38, 2, 0.6); drum(38, 6, 0.6);
+        for (var s4 = 0; s4 < 8; s4++) drum(s4 === 7 ? 46 : 42, s4, s4 % 2 ? 0.22 : 0.34);
+        bass(bassRoot, 0, 3.6, 0.9); bass(fifth, 4, 3.6, 0.78);
+        chordNotesMidi("piano", token, 60, t0, PPQ * 1.9, 0.48);
+        chordNotesMidi("piano", token, 60, t0 + PPQ * 2, PPQ * 1.9, 0.42);
+        chordNotesMidi("pad", token, 57, t0, BAR, 0.42);
+        chordNotesMidi("archi", token, 60, t0, BAR, 0.4);
+        chordNotesMidi("cori", token, 62, t0, BAR, 0.38);
+        var tones2 = chordTones(token, 72);
+        [0, 4].forEach(function (st, i) { note("xilofono", tones2[i % tones2.length], t0 + st * STEP, STEP * 3.2, 0.4); });
+      }
+    }
+    /* serializzazione SMF formato 1 */
+    function vlq(n) {
+      var bytes = [n & 0x7f]; n >>= 7;
+      while (n > 0) { bytes.unshift((n & 0x7f) | 0x80); n >>= 7; }
+      return bytes;
+    }
+    function strBytes(str) {
+      var out = [];
+      for (var i = 0; i < str.length; i++) out.push(str.charCodeAt(i) & 0x7f);
+      return out;
+    }
+    function trackBytes(t, isConductor) {
+      var evs = [];
+      if (isConductor) {
+        var mpq = Math.round(60000000 / settings.bpm);
+        var ks = midiKeySignature();
+        var title = (songTitle || "Base") + " - base MIDI " + settings.bpm + " BPM";
+        evs.push({ tick: 0, bytes: [0xff, 0x03].concat(vlq(title.length), strBytes(title)) });
+        evs.push({ tick: 0, bytes: [0xff, 0x51, 0x03, (mpq >> 16) & 0xff, (mpq >> 8) & 0xff, mpq & 0xff] });
+        evs.push({ tick: 0, bytes: [0xff, 0x58, 0x04, 4, 2, 24, 8] });
+        evs.push({ tick: 0, bytes: [0xff, 0x59, 0x02, ks.sf & 0xff, ks.minor] });
+      } else {
+        evs.push({ tick: 0, bytes: [0xff, 0x03].concat(vlq(t.name.length), strBytes(t.name)) });
+        if (t.program !== null) evs.push({ tick: 0, bytes: [0xc0 | t.ch, t.program] });
+        evs = evs.concat(t.events);
+      }
+      evs.sort(function (a, b) { return a.tick - b.tick; });
+      var out = [], last = 0;
+      evs.forEach(function (e) {
+        out = out.concat(vlq(Math.max(0, e.tick - last)), e.bytes);
+        last = e.tick;
+      });
+      out = out.concat(vlq(0), [0xff, 0x2f, 0x00]);
+      var len = out.length;
+      return [0x4d, 0x54, 0x72, 0x6b,
+              (len >> 24) & 0xff, (len >> 16) & 0xff, (len >> 8) & 0xff, len & 0xff].concat(out);
+    }
+    var active = tracks.filter(function (t) { return t.events.length > 0; });
+    var bytes = [0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 1,
+                 ((active.length + 1) >> 8) & 0xff, (active.length + 1) & 0xff,
+                 (PPQ >> 8) & 0xff, PPQ & 0xff];
+    bytes = bytes.concat(trackBytes(null, true));
+    active.forEach(function (t) { bytes = bytes.concat(trackBytes(t, false)); });
+    return { bytes: new Uint8Array(bytes), bars: totalBars,
+             tracks: active.map(function (t) { return t.name; }),
+             bpm: settings.bpm, key: midiKeySignature() };
+  }
+  function downloadMidi() {
+    buildDom();
+    if (!syncSong() || !seq.length) {
+      setStatus("Apri un brano con accordi: la base MIDI si genera dai suoi accordi.");
+      return null;
+    }
+    var midi = buildMidi();
+    var blob = new Blob([midi.bytes], { type: "audio/midi" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = (songTitle || "brano").replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-") +
+      "-base-" + settings.bpm + "bpm.mid";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+    setStatus("Base MIDI scaricata: " + midi.bars + " battute, " + midi.bpm +
+      " BPM, tracce " + midi.tracks.join(", ") + ". Tonalità reale del brano selezionato.");
+    return midi;
+  }
+
   /* ---------- prova da solo ---------- */
   function provaSolo(id) {
     if (!ensureCtx()) return;
@@ -1289,7 +1469,12 @@
   }
   function setMode(mode) {
     settings.mode = mode; saveSettings();
-    if (mode === "automatico") stopListening(false);
+    if (mode === "automatico" || mode === "base") {
+      stopListening(false);
+      if (mode === "base" && seq.length)
+        setStatus("Base MIDI del brano: " + seq.length + " accordi, " + settings.bpm +
+          " BPM, tonalità reale " + soundingName(seq[0]) + "… La banda segue la base, microfono spento. Play per partire, ⬇ Base MIDI per scaricare il file .mid.");
+    }
     else if (playing) pause();
     if (els.modeSeg) els.modeSeg.querySelectorAll("button").forEach(function (b) {
       b.classList.toggle("active", b.dataset.mode === mode);
@@ -1384,7 +1569,7 @@
       els.miniInfo.textContent = "→ " + nxt + " · " + (idx + 1) + "/" + seq.length;
     }
     if (els.followPanel) els.followPanel.classList.toggle("hidden", settings.mode !== "seguimi");
-    if (els.transport) els.transport.classList.toggle("hidden", settings.mode !== "automatico");
+    if (els.transport) els.transport.classList.toggle("hidden", settings.mode === "seguimi");
     if (els.micBtn) els.micBtn.textContent = followActive ? "🎤 Ti sto ascoltando — ferma" : "🎤 Inizia ad ascoltarmi";
     if (settings.mode === "seguimi" && seq.length) {
       els.pos.textContent = "Sei qui: posizione " + (idx + 1) + " di " + seq.length +
@@ -1606,7 +1791,8 @@
       },
       setPosition: function (pos) { ensureCtx(); setPosition(pos, "test"); },
       names: function (token) { return { forma: chordName(token), suona: soundingName(token) }; },
-      intervals: function (token) { var p = parseChordB(token); return p ? intervals(p.suffix) : null; }
+      intervals: function (token) { var p = parseChordB(token); return p ? intervals(p.suffix) : null; },
+      buildMidi: function () { var m = buildMidi(); return m ? { size: m.bytes.length, bars: m.bars, tracks: m.tracks, bpm: m.bpm, key: m.key, head: Array.from(m.bytes.slice(0, 14)) } : null; }
     },
     onSongChange: function () { syncSong(); },
     getState: function () {
