@@ -15,7 +15,7 @@
    API standard (AudioContext, decodeAudioData, fetch, localStorage):
    funziona su iPhone Safari, Chrome e Firefox su Windows. */
 (function () {
-  var VERSION = "20261229-1045";
+  var VERSION = "20261229-1055";
   var LS_KEY = "canzoniere-banda-live-v2"; /* v2: nuovi volumi di mix */
 
   var INSTRUMENTS = [
@@ -159,8 +159,8 @@
     els.songTitle = el("span", "banda-song", "");
     titles.appendChild(els.songTitle);
     head.appendChild(titles);
-    els.reduceBtn = el("button", "chip", "Riduci");
-    els.closeBtn = el("button", "chip", "Chiudi ×");
+    els.reduceBtn = el("button", "chip banda-reduce", "Riduci a lato ▸");
+    els.closeBtn = el("button", "chip banda-close-big", "Chiudi ×");
     head.appendChild(els.reduceBtn); head.appendChild(els.closeBtn);
     sheet.appendChild(head);
 
@@ -320,21 +320,29 @@
 
     mini = el("div", "banda-mini hidden");
     mini.id = "bandaMini";
+    mini.setAttribute("role", "region");
+    mini.setAttribute("aria-label", "Banda Live, mini-player laterale");
+    els.miniTitle = el("span", "banda-mini-title", "Banda Live");
     els.miniCur = el("span", "banda-mini-cur", "—");
     els.miniCd = el("span", "banda-mini-cd", "");
     els.miniInfo = el("span", "banda-mini-info", "");
-    els.miniPlay = el("button", "banda-play banda-mini-play", "▶");
-    els.miniPlay.setAttribute("aria-label", "Play o pausa Banda Live");
+    els.miniStatus = el("span", "banda-mini-status", "");
+    els.miniPlay = el("button", "banda-play banda-mini-play", "🎤 Ascoltami");
+    els.miniPlay.setAttribute("aria-label", "Avvia o ferma Banda Live");
     els.miniStop = el("button", "chip", "■ Stop");
-    els.miniExpand = el("button", "chip", "Espandi");
-    els.miniClose = el("button", "chip", "×");
-    els.miniClose.setAttribute("aria-label", "Chiudi Banda Live");
-    [els.miniCur, els.miniCd, els.miniInfo, els.miniPlay, els.miniStop, els.miniExpand, els.miniClose]
+    els.miniExpand = el("button", "chip", "Impostazioni");
+    els.miniClose = el("button", "chip banda-close-big", "× Chiudi");
+    els.miniClose.setAttribute("aria-label", "Chiudi Banda Live e libera il testo");
+    [els.miniTitle, els.miniCur, els.miniCd, els.miniInfo, els.miniStatus,
+     els.miniPlay, els.miniStop, els.miniExpand, els.miniClose]
       .forEach(function (n) { mini.appendChild(n); });
     document.body.appendChild(mini);
 
     els.playBtn.addEventListener("click", function () { togglePlay(true); });
-    els.miniPlay.addEventListener("click", function () { togglePlay(false); });
+    els.miniPlay.addEventListener("click", function () {
+      if (settings.mode === "seguimi") { followActive ? stopListening(true) : startListening(); }
+      else togglePlay(false);
+    });
     els.stopBtn.addEventListener("click", stopAll);
     els.miniStop.addEventListener("click", stopAll);
     els.restartBtn.addEventListener("click", restart);
@@ -388,11 +396,14 @@
 
   var miniTimer = null;
   function miniActivity() {
+    /* Il mini-player laterale non sparisce mai da solo: al massimo si
+       attenua mentre suona, così «× Chiudi» resta sempre raggiungibile
+       e il testo resta leggibile. Mouse/tocco lo riporta pieno. */
     if (!mini || mini.classList.contains("hidden")) return;
     mini.classList.remove("autohide");
     clearTimeout(miniTimer);
-    if (playing) miniTimer = setTimeout(function () {
-      if (playing && !mini.classList.contains("hidden")) mini.classList.add("autohide");
+    if (playing || followActive) miniTimer = setTimeout(function () {
+      if ((playing || followActive) && !mini.classList.contains("hidden")) mini.classList.add("autohide");
     }, 4000);
   }
   function showSheet() {
@@ -540,7 +551,9 @@
         } else if (missing.length) {
           setStatus("Pronta, ma questi campioni mancano in parte: " + missing.join(", ") + ". Gli altri strumenti suonano.");
         } else {
-          setStatus("Campioni veri pronti. Tocca Play: la banda segue gli accordi del brano.");
+          setStatus(settings.mode === "seguimi"
+            ? "Campioni veri pronti. Tocca «Ascoltami» e suona."
+            : "Campioni veri pronti. Tocca Play: la banda segue gli accordi del brano.");
         }
         updateUi();
       })
@@ -1107,7 +1120,10 @@
   }
 
   /* ---------- UI ---------- */
-  function setStatus(text) { if (els.status) els.status.textContent = text; }
+  function setStatus(text) {
+    if (els.status) els.status.textContent = text;
+    if (els.miniStatus) els.miniStatus.textContent = text;
+  }
   function displayIndex() {
     if (settings.mode === "seguimi") return Math.min(followPos, Math.max(0, seq.length - 1));
     if (playing && currentBar >= 0) return Math.min(currentBar, seq.length - 1);
@@ -1172,7 +1188,9 @@
     els.warn.classList.toggle("hidden", !(((playing || followActive) && nextIsSolo && !isFinalNow)));
     var label = playing ? "❚❚ Pausa" : (paused ? "▶ Riprendi" : "▶ Play");
     els.playBtn.textContent = label;
-    els.miniPlay.textContent = playing ? "❚❚" : "▶";
+    els.miniPlay.textContent = settings.mode === "seguimi"
+      ? (followActive ? "❚❚ Ferma ascolto" : "🎤 Ascoltami")
+      : (playing ? "❚❚ Pausa" : (paused ? "▶ Riprendi" : "▶ Play"));
     els.playBtn.disabled = samplesLoading || !seq.length;
     INSTRUMENTS.forEach(function (inst) {
       if (!inst._dot) return;
@@ -1246,11 +1264,14 @@
     buildDom();
     ensureCtx(); /* audio avviato dentro il tap, prima di ogni attesa */
     if (!syncSong()) return;
-    showSheet();
+    /* Apertura diretta in mini-player laterale: il pannello grande
+       copriva il testo (foto PC di Lalo). Le impostazioni complete
+       si aprono solo da «Impostazioni» nel mini-player. */
+    showMini();
     if (!seq.length) setStatus("Nessun accordo tra parentesi quadre in questo brano: la banda non ha una sequenza da seguire.");
     else if (!samplesLoaded && !samplesLoading) loadSamples(false);
     else if (samplesLoaded && !samplesError) setStatus(settings.mode === "seguimi"
-      ? seq.length + " accordi nel brano. Tocca «Inizia ad ascoltarmi» e suona: ti seguo io."
+      ? seq.length + " accordi nel brano. Tocca «Ascoltami» e suona: ti seguo io."
       : seq.length + " accordi in sequenza. Tocca Play: 1 accordo = 1 battuta.");
     highlightPosition();
     updateUi();
@@ -1265,6 +1286,12 @@
     }
   });
   document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && panelOpen()) {
+      /* Esc una volta: impostazioni -> mini a lato; Esc ancora: chiuso. */
+      if (sheet && !sheet.classList.contains("hidden")) showMini();
+      else closePanel();
+      return;
+    }
     if (e.code !== "Space" && e.key !== " ") return;
     if (!panelOpen()) return;
     var t = e.target;
@@ -1322,6 +1349,8 @@
         counters: JSON.parse(JSON.stringify(counters)),
         rms: rms(),
         mode: settings.mode, followPos: followPos, followActive: followActive,
+        sheetVisible: !!(sheet && !sheet.classList.contains("hidden")),
+        miniVisible: !!(mini && !mini.classList.contains("hidden")),
         countInBeat: countInBeat, barBeat: barBeat, barProgress: barProgress,
         highlightedIndex: highlightedIndex,
         detectedName: detectedName, detectedConf: detectedConf, micLevel: micLevel,

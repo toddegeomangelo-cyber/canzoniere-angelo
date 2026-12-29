@@ -367,15 +367,23 @@ html[data-theme="light"] .glow{opacity:.35}
 
 /* ---------- Banda Live ---------- */
 .banda-open-btn{background:var(--accent);color:var(--darktext);border-color:var(--accent);font-weight:700}
+/* Impostazioni complete: pannello OPACO ancorato a destra (mai il
+   foglio centrale semitrasparente che copriva il testo e lasciava
+   trasparire le parole dietro). Si apre solo da «Impostazioni». */
 .banda-sheet{
-  position:fixed;left:50%;transform:translateX(-50%);bottom:0;z-index:48;
-  width:min(720px,100vw);max-height:68vh;max-height:68dvh;overflow-y:auto;
-  background:var(--glass);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);
-  border:1px solid color-mix(in oklch,var(--gold) 55%,transparent);border-bottom:none;
-  border-radius:26px 26px 0 0;padding:1rem 1.1rem calc(1.1rem + env(safe-area-inset-bottom));
-  box-shadow:0 -14px 44px rgba(0,0,0,.45);color:var(--text);
+  position:fixed;right:.8rem;top:5.2rem;z-index:48;
+  width:min(430px,calc(100vw - 1.6rem));
+  max-height:calc(100vh - 6.4rem);max-height:calc(100dvh - 6.4rem);overflow-y:auto;
+  background:var(--surface);
+  border:1px solid color-mix(in oklch,var(--gold) 55%,transparent);
+  border-radius:22px;padding:0 1.1rem calc(1.1rem + env(safe-area-inset-bottom));
+  box-shadow:0 18px 50px rgba(0,0,0,.55);color:var(--text);
 }
-.banda-head{display:flex;align-items:center;gap:.5rem;margin-bottom:.6rem}
+.banda-head{display:flex;align-items:center;gap:.5rem;margin-bottom:.6rem;
+  position:sticky;top:0;z-index:2;background:var(--surface);
+  padding:.9rem 0 .6rem;border-bottom:1px solid var(--border)}
+.banda-close-big{font-weight:800;border-color:var(--accent)!important;color:var(--accent)}
+.banda-reduce{font-weight:700}
 .banda-titles{flex:1;min-width:0;display:flex;gap:.5rem;align-items:baseline;flex-wrap:wrap}
 .banda-titles strong{font-family:Boska,Georgia,serif;font-size:1.5rem;color:var(--gold)}
 .banda-song{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:60%}
@@ -397,7 +405,7 @@ html[data-theme="light"] .glow{opacity:.35}
 .banda-row input[type="range"]{flex:1;min-width:110px;accent-color:var(--accent)}
 .banda-bpmval{font-family:"Geist Mono",ui-monospace,monospace;white-space:nowrap}
 .banda-styles{flex:1;min-width:230px}
-.banda-instruments{display:grid;grid-template-columns:1fr 1fr;gap:.35rem 1.2rem;margin:.7rem 0}
+.banda-instruments{display:grid;grid-template-columns:1fr;gap:.45rem;margin:.7rem 0}
 .banda-inst{display:flex;align-items:center;gap:.5rem;min-width:0}
 .banda-inst-name{display:flex;align-items:center;gap:.45rem;flex:1;min-width:0;cursor:pointer;font-size:.95rem}
 .banda-inst-name span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -407,25 +415,39 @@ html[data-theme="light"] .glow{opacity:.35}
 .banda-vol{width:76px;accent-color:var(--accent);flex:none}
 .banda-prova{padding:.35rem .6rem;font-size:.82rem;white-space:nowrap;flex:none}
 .banda-note{color:var(--muted);font-size:.84rem;line-height:1.5;margin:.6rem 0 0}
+/* Mini-player laterale: colonna stretta sul bordo destro, opaca,
+   testo del brano libero e leggibile. Non sparisce da solo: da
+   inattivo si attenua soltanto, «× Chiudi» resta sempre lì. */
 .banda-mini{
-  position:fixed;left:50%;transform:translateX(-50%);
-  bottom:calc(8.4rem + env(safe-area-inset-bottom));z-index:47;
-  display:flex;align-items:center;gap:.55rem;
-  background:var(--glass);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
-  border:1px solid color-mix(in oklch,var(--gold) 55%,transparent);border-radius:999px;
-  padding:.4rem .6rem;box-shadow:0 14px 40px rgba(0,0,0,.4);
-  max-width:calc(100vw - 1.2rem);
-  transition:opacity .45s ease,transform .45s ease,visibility .45s;
+  position:fixed;right:.8rem;top:50%;transform:translateY(-50%);z-index:47;
+  width:176px;display:flex;flex-direction:column;align-items:stretch;gap:.45rem;
+  background:var(--surface);
+  border:1px solid color-mix(in oklch,var(--gold) 55%,transparent);border-radius:20px;
+  padding:.7rem .7rem .8rem;box-shadow:0 14px 40px rgba(0,0,0,.45);
+  text-align:center;color:var(--text);
+  transition:opacity .45s ease;
 }
-.banda-mini.autohide{opacity:0;visibility:hidden;pointer-events:none;transform:translate(-50%,.9rem)}
-.banda-mini-cur{font-family:"Geist Mono",ui-monospace,monospace;font-size:1.45rem;font-weight:700;color:var(--chord);white-space:nowrap}
-.banda-mini-info{color:var(--muted);font-size:.85rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.banda-mini-play{padding:.5rem 1rem}
-.banda-mini .chip{padding:.45rem .65rem;font-size:.85rem;white-space:nowrap}
+.banda-mini.autohide{opacity:.42}
+.banda-mini:hover,.banda-mini:focus-within{opacity:1}
+.banda-mini-title{font-size:.68rem;letter-spacing:.22em;text-transform:uppercase;color:var(--gold);font-weight:800}
+.banda-mini-cur{font-family:"Geist Mono",ui-monospace,monospace;font-size:1.9rem;font-weight:800;color:var(--chord);white-space:nowrap;line-height:1.05}
+.banda-mini-info{color:var(--text);font-size:.88rem;font-weight:600;overflow-wrap:anywhere}
+.banda-mini-status{color:var(--muted);font-size:.76rem;line-height:1.35;overflow-wrap:anywhere}
+.banda-mini-status:empty{display:none}
+.banda-mini-play{padding:.6rem .5rem;width:100%}
+.banda-mini .chip{padding:.5rem .5rem;font-size:.86rem;white-space:nowrap;width:100%}
 @media(max-width:640px){
   .banda-instruments{grid-template-columns:1fr}
-  .banda-mini-info{display:none}
-  .banda-sheet{padding-left:.85rem;padding-right:.85rem}
+  .banda-sheet{right:.5rem;left:.5rem;top:auto;bottom:.5rem;width:auto;
+    max-height:62vh;max-height:62dvh;padding-left:.85rem;padding-right:.85rem}
+  .banda-mini{left:.6rem;right:.6rem;top:auto;transform:none;width:auto;
+    bottom:calc(7.6rem + env(safe-area-inset-bottom));
+    flex-direction:row;flex-wrap:wrap;align-items:center;text-align:left}
+  .banda-mini-title{display:none}
+  .banda-mini-cur{font-size:1.4rem}
+  .banda-mini-info{flex:1;min-width:90px}
+  .banda-mini-status{flex-basis:100%}
+  .banda-mini-play,.banda-mini .chip{width:auto}
 }
 @media print{.banda-sheet,.banda-mini,.banda-open-btn{display:none!important}}
 .banda-modes{flex:1}
