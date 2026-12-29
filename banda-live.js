@@ -16,7 +16,7 @@
    API standard (AudioContext, decodeAudioData, fetch, localStorage):
    funziona su iPhone Safari, Chrome e Firefox su Windows. */
 (function () {
-  var VERSION = "20261229-1215";
+  var VERSION = "20261229-1510";
   var LS_KEY = "canzoniere-banda-live-v3"; /* v3: basso/piano/elettrica nuovi, mix rifatto */
 
   var INSTRUMENTS = [
@@ -211,6 +211,34 @@
     els.baseBig = el("button", "banda-base-big", "▶ BASE MIDI\nsuona la base di questo brano");
     els.baseBig.setAttribute("aria-label", "Avvia la Base MIDI di questo brano, senza microfono");
     sheet.appendChild(els.baseBig);
+
+    /* Base YouTube + Carica link (29/12/2026): stessi tasti grandi
+       dello spazio Muse. Heroes parte con la base scelta da Lalo;
+       ogni brano puo' avere la sua base salvata in questo browser. */
+    els.ytBtn = el("button", "banda-base-big banda-yt-big", "▶ BASE YOUTUBE\nsuona la base da YouTube");
+    els.ytBtn.setAttribute("aria-label", "Avvia o ferma la Base YouTube di questo brano");
+    sheet.appendChild(els.ytBtn);
+    els.caricaBtn = el("button", "banda-base-big banda-carica-big", "🔗 CARICA LINK\nincolla la tua base YouTube");
+    els.caricaBtn.setAttribute("aria-label", "Carica un link YouTube e salvalo come tua base per questo brano");
+    sheet.appendChild(els.caricaBtn);
+    els.ytInfo = el("p", "banda-yt-info", "");
+    sheet.appendChild(els.ytInfo);
+    els.ytForm = el("div", "banda-yt-form hidden");
+    els.ytForm.appendChild(el("label", "banda-lab", "Link YouTube della tua base"));
+    els.ytInput = document.createElement("input");
+    els.ytInput.type = "url"; els.ytInput.className = "banda-yt-input";
+    els.ytInput.placeholder = "Incolla qui il link YouTube…";
+    els.ytInput.setAttribute("aria-label", "Link YouTube da salvare come tua base per questo brano");
+    els.ytInput.autocomplete = "off"; els.ytInput.spellcheck = false;
+    els.ytForm.appendChild(els.ytInput);
+    els.ytSave = el("button", "banda-base-big banda-yt-save", "✓ Salva come mia base");
+    els.ytForm.appendChild(els.ytSave);
+    els.ytMsg = el("p", "banda-yt-msg", "Va bene qualsiasi link YouTube: watch, youtu.be, shorts, live. Resta salvato per questo brano in questo browser e parte subito qui, col testo davanti.");
+    els.ytForm.appendChild(els.ytMsg);
+    sheet.appendChild(els.ytForm);
+    sheet.appendChild(el("p", "banda-note banda-yt-note",
+      "Nota: la base YouTube suona nella tonalità del video, non segue trasposizione e capotasto. " +
+      "Se il video non si lascia incorporare, usa «Apri su YouTube» nel lettore."));
     var modeRow = el("div", "banda-row");
     els.modeSeg = el("div", "segmented banda-modes");
     [["base", "Base MIDI (segue la base)"], ["seguimi", "Seguimi mentre suono"], ["automatico", "Automatico BPM"]].forEach(function (pair) {
@@ -379,6 +407,11 @@
        e la Base MIDI del brano parte. Niente Impostazioni da aprire. */
     els.miniBase = el("button", "banda-base-big banda-mini-base", "▶ BASE MIDI\nsuona la base");
     els.miniBase.setAttribute("aria-label", "Avvia la Base MIDI di questo brano, senza microfono");
+    els.miniYt = el("button", "banda-base-big banda-yt-big", "▶ BASE YOUTUBE\nsuona la base");
+    els.miniYt.setAttribute("aria-label", "Avvia o ferma la Base YouTube di questo brano");
+    els.miniCarica = el("button", "banda-base-big banda-carica-big", "🔗 CARICA LINK\nla tua base YouTube");
+    els.miniCarica.setAttribute("aria-label", "Carica un link YouTube e salvalo come tua base per questo brano");
+    els.miniYtNote = el("span", "banda-mini-yt-note", "YouTube: tonalità del video");
     els.miniCur = el("span", "banda-mini-cur", "—");
     els.miniCd = el("span", "banda-mini-cd", "");
     els.miniInfo = el("span", "banda-mini-info", "");
@@ -389,14 +422,52 @@
     els.miniExpand = el("button", "chip", "Impostazioni");
     els.miniClose = el("button", "chip banda-close-big", "× Chiudi");
     els.miniClose.setAttribute("aria-label", "Chiudi Banda Live e libera il testo");
-    [els.miniTitle, els.miniBase, els.miniCur, els.miniCd, els.miniInfo, els.miniStatus,
+    [els.miniTitle, els.miniBase, els.miniYt, els.miniCarica, els.miniYtNote,
+     els.miniCur, els.miniCd, els.miniInfo, els.miniStatus,
      els.miniPlay, els.miniStop, els.miniExpand, els.miniClose]
       .forEach(function (n) { mini.appendChild(n); });
     document.body.appendChild(mini);
 
+    /* Lettore YouTube incorporato: riquadro in basso a sinistra,
+       il testo del brano resta davanti e leggibile. */
+    els.ytDock = el("div", "banda-yt-dock hidden");
+    els.ytDock.id = "bandaYtDock";
+    els.ytDock.setAttribute("role", "region");
+    els.ytDock.setAttribute("aria-label", "Base YouTube in riproduzione");
+    var ytHead = el("div", "banda-yt-head");
+    ytHead.appendChild(el("strong", "", "▶ Base YouTube"));
+    els.ytDockTitle = el("span", "banda-yt-dock-title", "");
+    ytHead.appendChild(els.ytDockTitle);
+    els.ytDock.appendChild(ytHead);
+    els.ytFrame = document.createElement("iframe");
+    els.ytFrame.className = "banda-yt-frame";
+    els.ytFrame.title = "Lettore YouTube della base";
+    els.ytFrame.setAttribute("allow", "accelerometer; autoplay; encrypted-media; picture-in-picture; web-share");
+    els.ytFrame.setAttribute("allowfullscreen", "");
+    els.ytFrame.setAttribute("referrerpolicy", "strict-origin-when-cross-origin");
+    els.ytDock.appendChild(els.ytFrame);
+    var ytRow = el("div", "banda-yt-row");
+    els.ytStop = el("button", "chip banda-stop banda-yt-stop", "■ Ferma base");
+    els.ytOpen = el("a", "chip banda-yt-open", "Apri su YouTube ↗");
+    els.ytOpen.target = "_blank"; els.ytOpen.rel = "noopener";
+    ytRow.appendChild(els.ytStop); ytRow.appendChild(els.ytOpen);
+    els.ytDock.appendChild(ytRow);
+    els.ytDock.appendChild(el("p", "banda-yt-dock-note",
+      "Suona nella tonalità del video. Se qui non parte (video non incorporabile), tocca «Apri su YouTube»."));
+    document.body.appendChild(els.ytDock);
+
     els.playBtn.addEventListener("click", function () { togglePlay(true); });
     els.baseBig.addEventListener("click", startBase);
     els.miniBase.addEventListener("click", startBase);
+    els.ytBtn.addEventListener("click", toggleYouTube);
+    els.miniYt.addEventListener("click", toggleYouTube);
+    els.caricaBtn.addEventListener("click", toggleCarica);
+    els.miniCarica.addEventListener("click", toggleCarica);
+    els.ytSave.addEventListener("click", saveYtLink);
+    els.ytInput.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") { e.preventDefault(); saveYtLink(); }
+    });
+    els.ytStop.addEventListener("click", function () { stopYouTube(true); });
     els.miniPlay.addEventListener("click", function () {
       if (settings.mode === "seguimi") { followActive ? stopListening(true) : startListening(); }
       else togglePlay(false);
@@ -461,8 +532,8 @@
     if (!mini || mini.classList.contains("hidden")) return;
     mini.classList.remove("autohide");
     clearTimeout(miniTimer);
-    if (playing || followActive) miniTimer = setTimeout(function () {
-      if ((playing || followActive) && !mini.classList.contains("hidden")) mini.classList.add("autohide");
+    if (playing || followActive || ytPlaying) miniTimer = setTimeout(function () {
+      if ((playing || followActive || ytPlaying) && !mini.classList.contains("hidden")) mini.classList.add("autohide");
     }, 4000);
   }
   function showSheet() {
@@ -982,6 +1053,7 @@
   }
   function startFrom(bar) {
     if (!ensureCtx() || !seq.length) return;
+    stopYouTube(false); /* mai due basi insieme */
     stopSources();
     queue = [];
     resetVoices();
@@ -1017,6 +1089,7 @@
     updateUi();
   }
   function stopAll() {
+    stopYouTube(false);
     if (followActive || micStream) stopListening(false);
     clearTimeout(finalTimer);
     playing = false; paused = false; finished = false;
@@ -1532,6 +1605,7 @@
       setStatus("Apri un brano con accordi: la banda segue la sua sequenza.");
       return;
     }
+    stopYouTube(false); /* mai due basi insieme */
     if (!samplesLoaded) loadSamples(false);
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       setStatus("Questo browser non dà accesso al microfono qui. Su Firefox Windows serve https e il permesso microfono; intanto usa «Automatico BPM».");
@@ -1581,6 +1655,158 @@
     updateDetectedUi();
     updateUi();
   }
+  /* ---------- Base YouTube (link scelto da Lalo, per brano) ----------
+     Heroes (id 255) parte con la base scelta da Lalo il 29/12/2026.
+     «CARICA LINK» salva la sua scelta per quel brano in localStorage
+     (chiave stabile id/titolo): la scelta di Lalo vince sempre sulla
+     predefinita e resta in questo browser. Lettore youtube-nocookie
+     incorporato nella pagina, testo davanti. La base suona nella
+     tonalita' del video: non segue trasposizione/capotasto. */
+  var YT_LS_KEY = "canzoniere-basi-youtube-v1";
+  var YT_HEROES_ID = "yfqh4M4dW1I"; /* scelta di Lalo: youtube.com/watch?v=yfqh4M4dW1I */
+  var ytPlaying = false, ytVideoId = null;
+  function ytSongKey() {
+    if (songId !== null && songId !== undefined) return "id:" + songId;
+    return "titolo:" + (songTitle || "").trim().toLowerCase();
+  }
+  function ytSavedMap() {
+    try { return JSON.parse(localStorage.getItem(YT_LS_KEY) || "{}") || {}; }
+    catch (e) { return {}; }
+  }
+  function ytSaved() {
+    var v = ytSavedMap()[ytSongKey()];
+    if (v && /^[A-Za-z0-9_-]{11}$/.test(v.videoId || "")) return v;
+    if (isHeroes()) return { videoId: YT_HEROES_ID,
+      url: "https://youtube.com/watch?v=" + YT_HEROES_ID, predefinita: true };
+    return null;
+  }
+  function ytStartSeconds(u) {
+    var raw = u.searchParams.get("t") || u.searchParams.get("start") || "";
+    if (/^\d+$/.test(raw)) return Number(raw);
+    var m = raw.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/);
+    if (m && (m[1] || m[2] || m[3]))
+      return Number(m[1] || 0) * 3600 + Number(m[2] || 0) * 60 + Number(m[3] || 0);
+    return 0;
+  }
+  function parseYouTube(input) {
+    var s = String(input || "").trim();
+    if (/^[A-Za-z0-9_-]{11}$/.test(s)) return { videoId: s, start: 0 };
+    if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(s)) s = "https://" + s;
+    var u;
+    try { u = new URL(s); } catch (e) { return null; }
+    var host = u.hostname.toLowerCase().replace(/^www\./, "");
+    var id = null;
+    if (host === "youtu.be") id = u.pathname.split("/").filter(Boolean)[0] || null;
+    else if (host === "youtube.com" || host === "m.youtube.com" ||
+             host === "music.youtube.com" || host === "youtube-nocookie.com") {
+      if (u.pathname === "/watch") id = u.searchParams.get("v");
+      else {
+        var m = u.pathname.match(/^\/(?:shorts|live|embed|v)\/([A-Za-z0-9_-]{11})(?:[/?#]|$)/);
+        if (m) id = m[1];
+      }
+    }
+    if (!id || !/^[A-Za-z0-9_-]{11}$/.test(id)) return null;
+    return { videoId: id, start: ytStartSeconds(u) };
+  }
+  function setTextIfChanged(node, text) {
+    if (node && node.textContent !== text) node.textContent = text;
+  }
+  function updateYtUi() {
+    if (!els.ytBtn) return;
+    var saved = ytSaved();
+    var label = ytPlaying ? "■ BASE YOUTUBE\nin riproduzione — ferma"
+      : saved ? "▶ BASE YOUTUBE\nsuona la base da YouTube"
+      : "▶ BASE YOUTUBE\nnessuna base: carica un link";
+    setTextIfChanged(els.ytBtn, label);
+    setTextIfChanged(els.miniYt, ytPlaying ? "■ BASE YOUTUBE\nferma la base"
+      : saved ? "▶ BASE YOUTUBE\nsuona la base"
+      : "▶ BASE YOUTUBE\ncarica un link");
+    els.ytBtn.classList.toggle("active", ytPlaying);
+    if (els.miniYt) els.miniYt.classList.toggle("active", ytPlaying);
+    setTextIfChanged(els.ytInfo, saved
+      ? (saved.predefinita
+          ? "Base YouTube di questo brano: quella scelta da te. Con CARICA LINK la cambi quando vuoi."
+          : "La tua base YouTube salvata per questo brano: resta in questo browser.")
+      : "Nessuna base YouTube salvata per questo brano: premi CARICA LINK e incolla il tuo link.");
+    if (els.ytDockTitle)
+      setTextIfChanged(els.ytDockTitle, songTitle ? "· " + songTitle : "");
+  }
+  function playYouTube(entry) {
+    entry = entry || ytSaved();
+    if (!entry) {
+      openCarica();
+      setStatus("Nessuna base YouTube per questo brano: incolla un link e premi «✓ Salva come mia base».");
+      return;
+    }
+    if (playing || followActive) stopAll(); /* mai due basi insieme */
+    buildDom();
+    var start = Number(entry.start) || 0;
+    els.ytFrame.src = "https://www.youtube-nocookie.com/embed/" + entry.videoId +
+      "?autoplay=1&rel=0&playsinline=1" + (start ? "&start=" + start : "");
+    els.ytOpen.href = "https://www.youtube.com/watch?v=" + entry.videoId +
+      (start ? "&t=" + start + "s" : "");
+    els.ytDock.classList.remove("hidden");
+    ytPlaying = true; ytVideoId = entry.videoId;
+    setStatus("Base YouTube in riproduzione" + (songTitle ? " per «" + songTitle + "»" : "") +
+      ", nella tonalità del video. Testo davanti: suona pure. «Ferma base» nel lettore per fermarla; " +
+      "se non parte qui, «Apri su YouTube».");
+    updateYtUi(); miniActivity();
+  }
+  function stopYouTube(announce) {
+    if (!ytPlaying && !(els.ytDock && !els.ytDock.classList.contains("hidden"))) return;
+    ytPlaying = false; ytVideoId = null;
+    if (els.ytFrame) els.ytFrame.removeAttribute("src");
+    if (els.ytDock) els.ytDock.classList.add("hidden");
+    if (announce) setStatus("Base YouTube fermata.");
+    updateYtUi();
+  }
+  function toggleYouTube() {
+    if (ytPlaying) { stopYouTube(true); return; }
+    playYouTube(null);
+  }
+  function openCarica() {
+    buildDom();
+    showSheet();
+    els.ytForm.classList.remove("hidden");
+    var saved = ytSaved();
+    els.ytInput.value = saved && !saved.predefinita ? (saved.url || "") : "";
+    setTextIfChanged(els.ytMsg,
+      "Va bene qualsiasi link YouTube: watch, youtu.be, shorts, live. Resta salvato per questo brano in questo browser e parte subito qui, col testo davanti.");
+    els.ytInput.focus();
+    els.ytInput.select();
+  }
+  function toggleCarica() {
+    buildDom();
+    if (sheet.classList.contains("hidden")) { openCarica(); return; }
+    if (els.ytForm.classList.contains("hidden")) openCarica();
+    else els.ytForm.classList.add("hidden");
+  }
+  function saveYtLink() {
+    var parsed = parseYouTube(els.ytInput.value);
+    if (!parsed) {
+      setTextIfChanged(els.ytMsg,
+        "Questo non sembra un link YouTube valido. Copia il link dal video (watch, youtu.be, shorts o live) e incollalo qui.");
+      els.ytInput.focus(); els.ytInput.select();
+      return;
+    }
+    var entry = { videoId: parsed.videoId, start: parsed.start,
+      url: "https://www.youtube.com/watch?v=" + parsed.videoId +
+        (parsed.start ? "&t=" + parsed.start + "s" : ""),
+      savedAt: Date.now() };
+    var map = ytSavedMap();
+    map[ytSongKey()] = entry;
+    try { localStorage.setItem(YT_LS_KEY, JSON.stringify(map)); }
+    catch (e) {
+      setTextIfChanged(els.ytMsg,
+        "Non riesco a salvare in questo browser (spazio o permessi), ma la base parte lo stesso adesso.");
+    }
+    els.ytForm.classList.add("hidden");
+    playYouTube(entry);
+    setStatus("✓ Salvata come tua base" + (songTitle ? " per «" + songTitle + "»" : "") +
+      ": resta in questo browser e parte subito, nella tonalità del video.");
+    updateYtUi();
+  }
+
   /* Un tocco sul tasto grande BASE MIDI (mini o impostazioni):
      modalità base + Play subito, microfono spento. Secondo tocco: pausa.
      Da un'altra modalità riparte dall'inizio del brano. */
@@ -1819,6 +2045,7 @@
       inst._dot.title = "Campioni " + inst.label + ": " + r.state + (r.total ? " (" + r.ready + "/" + r.total + ")" : "");
       inst._prova.disabled = samplesLoading;
     });
+    updateYtUi();
   }
   function startUiLoop() {
     startFollowScroll();
@@ -1940,6 +2167,7 @@
     var t = e.target;
     if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
     e.preventDefault();
+    if (ytPlaying) { stopYouTube(true); return; }
     if (settings.mode === "seguimi") { followActive ? stopListening(true) : startListening(); }
     else togglePlay(false);
   });
@@ -2011,6 +2239,7 @@
           .forEach(function (e) { counts[e.id] = (counts[e.id] || 0) + 1; });
         return counts;
       },
+      parseYouTube: function (s) { return parseYouTube(s); },
       buildMidi: function () { var m = buildMidi(); return m ? { size: m.bytes.length, bars: m.bars, tracks: m.tracks, bpm: m.bpm, key: m.key, head: Array.from(m.bytes.slice(0, 14)) } : null; }
     },
     onSongChange: function () { syncSong(); },
@@ -2050,7 +2279,11 @@
           sinceAdvanceMs: lastAdvanceAt ? Math.round(nowMs() - lastAdvanceAt) : null,
           sinceOnsetMs: lastOnsetAt ? Math.round(nowMs() - lastOnsetAt) : null,
           minPosMs: Math.round(minPosMs()) },
-        seqWords: seqWords.slice()
+        seqWords: seqWords.slice(),
+        youtube: { playing: ytPlaying, videoId: ytVideoId,
+          saved: ytSaved(), songKey: ytSongKey(),
+          embedSrc: els.ytFrame ? (els.ytFrame.getAttribute("src") || null) : null,
+          dockVisible: !!(els.ytDock && !els.ytDock.classList.contains("hidden")) }
       };
     }
   };
