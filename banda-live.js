@@ -2,26 +2,31 @@
 /* Banda Live — accompagnamento del brano aperto nel Canzoniere.
    Solo campioni registrati veri, caricati lazy al primo tap su
    «Accompagna / Banda Live» (campioni-banda.json):
-   - basso Fashionbass + batteria Big Rusty Drums: Karoryfer, CC0
-   - piano, pad, archi, xilofono, cori, elettrica: FluidR3_GM, CC BY 3.0
-     (via gleitz midi-js-soundfonts)
+   - basso Fashionbass, batteria Big Rusty Drums, elettrica Emilyguitar:
+     Karoryfer, CC0
+   - piano upright, pad organo, archi sezioni, xilofono: VSCO 2 CE, CC0
+   - cori: FluidR3_GM, CC BY 3.0 (via gleitz midi-js-soundfonts)
+   Mix: EQ e pan per strumento, riverbero a convoluzione con mandate
+   diverse, drive morbido solo sull'elettrica, compressore sul master.
+   L'accordo corrente si illumina nel testo a tempo in entrambe le
+   modalità, con countdown di battuta (4 pallini + barra di avanzamento).
    Nessun oscillatore spacciato per strumento: se un campione non si
    carica, lo stato lo dichiara e gli altri strumenti suonano.
    API standard (AudioContext, decodeAudioData, fetch, localStorage):
    funziona su iPhone Safari, Chrome e Firefox su Windows. */
 (function () {
-  var VERSION = "20261229-0700";
-  var LS_KEY = "canzoniere-banda-live-v1";
+  var VERSION = "20261229-1045";
+  var LS_KEY = "canzoniere-banda-live-v2"; /* v2: nuovi volumi di mix */
 
   var INSTRUMENTS = [
-    { id: "batteria", label: "Batteria", on: true, vol: 0.9 },
-    { id: "basso", label: "Basso", on: true, vol: 0.9 },
-    { id: "piano", label: "Piano", on: true, vol: 0.75 },
-    { id: "pad", label: "Pad", on: true, vol: 0.55 },
-    { id: "archi", label: "Archi", on: false, vol: 0.6 },
-    { id: "xilofono", label: "Xilofono", on: false, vol: 0.6 },
-    { id: "cori", label: "Cori", on: false, vol: 0.55 },
-    { id: "elettrica", label: "Elettrica (solo assoli finali)", on: true, vol: 0.8 }
+    { id: "batteria", label: "Batteria", on: true, vol: 0.85 },
+    { id: "basso", label: "Basso", on: true, vol: 0.85 },
+    { id: "piano", label: "Piano", on: true, vol: 0.7 },
+    { id: "pad", label: "Pad", on: true, vol: 0.38 },
+    { id: "archi", label: "Archi", on: false, vol: 0.5 },
+    { id: "xilofono", label: "Xilofono", on: false, vol: 0.55 },
+    { id: "cori", label: "Cori", on: false, vol: 0.42 },
+    { id: "elettrica", label: "Elettrica (solo assoli finali)", on: true, vol: 0.85 }
   ];
 
   var settings = { bpm: 90, style: "morbido", loop: false, countIn: true, mode: "seguimi", inst: {} };
@@ -122,7 +127,7 @@
   var seq = [], seqWords = [], songId = null, songTitle = "";
   var playing = false, paused = false, finished = false;
   var nextIndex = 0, nextTime = 0, timer = null, uiTimer = null;
-  var pausedBar = 0, currentBar = -1, countInBeat = 0;
+  var pausedBar = 0, currentBar = -1, countInBeat = 0, barBeat = 0, barProgress = 0, highlightedIndex = -2;
   var queue = []; /* {index, start, dur, final, countIn} */
   var activeSources = new Set();
   var counters = { notes: {}, electricBars: [], bars: [] };
@@ -212,6 +217,15 @@
     els.pos = el("div", "banda-pos", "");
     now.appendChild(els.pos);
     sheet.appendChild(now);
+    var cd = el("div", "banda-countdown");
+    cd.setAttribute("aria-label", "Countdown di battuta");
+    els.cdLabel = el("span", "banda-cd-label", "Battuta");
+    els.cdDots = [];
+    for (var di = 0; di < 4; di++) { var dot = el("span", "banda-cd-dot", String(4 - di)); els.cdDots.push(dot); cd.appendChild(dot); }
+    els.cdBar = el("div", "banda-cd-bar"); els.cdFill = el("div", "banda-cd-fill");
+    els.cdBar.appendChild(els.cdFill);
+    cd.insertBefore(els.cdLabel, cd.firstChild); cd.appendChild(els.cdBar);
+    sheet.appendChild(cd);
     els.warn = el("p", "banda-warn hidden", "Assolo finale tra 1 battuta");
     sheet.appendChild(els.warn);
     els.status = el("p", "banda-status", "");
@@ -298,8 +312,8 @@
       "sul foglio restano le forme). A fine sequenza: chiusura finale, poi stop o loop. " +
       "L'elettrica suona solo negli assoli finali (4ª battuta di ogni ciclo di 4 e chiusura). " +
       "Spazio = Play/Pausa fuori dai campi. Campioni veri: basso Fashionbass e batteria " +
-      "Big Rusty Drums Karoryfer (CC0); piano, pad, archi, xilofono, cori ed elettrica " +
-      "FluidR3_GM (CC BY 3.0, via gleitz midi-js-soundfonts). Nessun oscillatore: " +
+      "Big Rusty Drums ed elettrica Emilyguitar Karoryfer (CC0); piano upright, pad organo, " +
+      "archi e xilofono VSCO 2 CE (CC0); cori FluidR3_GM (CC BY 3.0). Nessun oscillatore: " +
       "se un campione manca, qui sopra lo dichiaro e gli altri strumenti suonano.");
     sheet.appendChild(note);
     document.body.appendChild(sheet);
@@ -307,6 +321,7 @@
     mini = el("div", "banda-mini hidden");
     mini.id = "bandaMini";
     els.miniCur = el("span", "banda-mini-cur", "—");
+    els.miniCd = el("span", "banda-mini-cd", "");
     els.miniInfo = el("span", "banda-mini-info", "");
     els.miniPlay = el("button", "banda-play banda-mini-play", "▶");
     els.miniPlay.setAttribute("aria-label", "Play o pausa Banda Live");
@@ -314,7 +329,7 @@
     els.miniExpand = el("button", "chip", "Espandi");
     els.miniClose = el("button", "chip", "×");
     els.miniClose.setAttribute("aria-label", "Chiudi Banda Live");
-    [els.miniCur, els.miniInfo, els.miniPlay, els.miniStop, els.miniExpand, els.miniClose]
+    [els.miniCur, els.miniCd, els.miniInfo, els.miniPlay, els.miniStop, els.miniExpand, els.miniClose]
       .forEach(function (n) { mini.appendChild(n); });
     document.body.appendChild(mini);
 
@@ -406,15 +421,58 @@
     if (!ctx) {
       var AC = window.AudioContext;
       if (!AC) { setStatus("Questo browser non ha AudioContext: Banda Live non può suonare qui."); return null; }
-      ctx = new AC();
-      master = ctx.createGain(); master.gain.value = 0.9;
+      ctx = new AC({ latencyHint: "interactive" });
+      master = ctx.createGain(); master.gain.value = 0.92;
       var comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = -14; comp.knee.value = 18; comp.ratio.value = 3;
+      comp.attack.value = 0.003; comp.release.value = 0.18;
       analyser = ctx.createAnalyser(); analyser.fftSize = 2048;
       master.connect(comp); comp.connect(analyser); analyser.connect(ctx.destination);
+      /* riverbero stanza: risposta all'impulso generata (effetto, non strumento) */
+      var verb = ctx.createConvolver();
+      var irLen = Math.floor(ctx.sampleRate * 1.7);
+      var ir = ctx.createBuffer(2, irLen, ctx.sampleRate);
+      for (var ch = 0; ch < 2; ch++) {
+        var d = ir.getChannelData(ch);
+        for (var i = 0; i < irLen; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / irLen, 2.6);
+      }
+      verb.buffer = ir;
+      var verbGain = ctx.createGain(); verbGain.gain.value = 0.55;
+      verb.connect(verbGain); verbGain.connect(master);
+      var MIX = {
+        batteria: { hp: 35, pan: 0, verb: 0.07 },
+        basso: { hp: 32, pan: 0, verb: 0.015 },
+        piano: { hp: 90, pan: -0.14, verb: 0.16 },
+        pad: { hp: 140, pan: 0.12, verb: 0.24 },
+        archi: { hp: 110, pan: -0.18, verb: 0.28 },
+        xilofono: { hp: 500, pan: 0.24, verb: 0.18 },
+        cori: { hp: 160, pan: 0.16, verb: 0.3 },
+        elettrica: { hp: 110, pan: 0.08, verb: 0.12 }
+      };
       INSTRUMENTS.forEach(function (inst) {
+        var mix = MIX[inst.id] || {};
+        var hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = mix.hp || 60;
+        var head = hp;
+        if (inst.id === "elettrica") { /* drive morbido + cassa, come un ampli vero */
+          var shaper = ctx.createWaveShaper();
+          var curve = new Float32Array(512);
+          for (var k = 0; k < 512; k++) { var x = k / 256 - 1; curve[k] = Math.tanh(2.4 * x); }
+          shaper.curve = curve; shaper.oversample = "2x";
+          var cab = ctx.createBiquadFilter(); cab.type = "lowpass"; cab.frequency.value = 5200;
+          hp.connect(shaper); shaper.connect(cab); head = cab;
+        }
         var g = ctx.createGain();
-        g.connect(master);
+        head.connect(g);
+        var out = g;
+        if (ctx.createStereoPanner) {
+          var pan = ctx.createStereoPanner(); pan.pan.value = mix.pan || 0;
+          g.connect(pan); out = pan;
+        }
+        out.connect(master);
+        var send = ctx.createGain(); send.gain.value = mix.verb || 0.1;
+        out.connect(send); send.connect(verb);
         instGain[inst.id] = g;
+        inst._input = hp;
         applyGain(inst.id);
       });
     }
@@ -517,7 +575,7 @@
     } else {
       src.playbackRate.value = rate;
     }
-    if (opts.loop && found.buffer.duration / rate < dur) src.loop = true;
+    if (opts.loop && found.buffer.duration / rate < dur) { src.loop = true; src.loopStart = Math.min(0.6, found.buffer.duration * 0.25); src.loopEnd = Math.max(src.loopStart + 0.2, found.buffer.duration - 0.5); }
     var g = ctx.createGain();
     var peak = velocity == null ? 0.8 : velocity;
     var attack = opts.attack == null ? 0.005 : opts.attack;
@@ -531,7 +589,7 @@
       g.gain.exponentialRampToValueAtTime(0.0001, end);
     }
     src.connect(g);
-    g.connect(opts.dest || instGain[id]);
+    g.connect(opts.dest || (INSTRUMENTS.filter(function (i) { return i.id === id; })[0] || {})._input || instGain[id]);
     src.start(when);
     try { src.stop(end + 0.05); } catch (e) {}
     activeSources.add(src);
@@ -569,8 +627,10 @@
     function drum(midi, step, vel) { playNote("batteria", midi, when + step * beat / 2, 0.5, vel); }
     function bass(midi, step, durBeats, vel) { playNote("basso", midi, when + step * beat / 2, durBeats * beat, vel); }
     function chordNotes(id, base, at, dur, vel, sustain, attack) {
-      chordTones(token, base).forEach(function (midi) {
-        playNote(id, midi, at, dur, vel, { sustain: sustain, attack: attack, loop: sustain });
+      chordTones(token, base).forEach(function (midi, i) {
+        /* strum/arpeggio leggero: note non perfettamente insieme */
+        playNote(id, midi, at + i * 0.012, dur, vel * (1 - i * 0.07),
+          { sustain: sustain, attack: attack, loop: sustain });
       });
     }
     if (opts.sparse && !isFinal) {
@@ -579,7 +639,7 @@
       chordNotes("pad", 57, when, barDur, 0.42, true, 0.3);
       chordNotes("archi", 60, when, barDur, 0.34, true, 0.4);
     } else if (isFinal) {
-      drum(36, 0, 1); drum(43, 4, 0.7); drum(45, 5, 0.7); drum(47, 6, 0.8); drum(38, 7, 0.6);
+      drum(49, 0, 0.75); drum(36, 0, 1); drum(43, 4, 0.7); drum(45, 5, 0.7); drum(47, 6, 0.8); drum(38, 7, 0.6);
       bass(bassRoot, 0, 3.8, 0.95);
       chordNotes("piano", 60, when, barDur, 0.5, false);
       chordNotes("pad", 57, when, barDur, 0.4, true, 0.25);
@@ -588,7 +648,8 @@
     } else if (style === "rock") {
       [0, 4, 6].forEach(function (s) { drum(36, s, 0.95); });
       [2, 6].forEach(function (s) { drum(38, s, 0.9); });
-      for (var s1 = 0; s1 < 8; s1++) drum(42, s1, s1 % 2 ? 0.32 : 0.45);
+      if (index % 4 === 0) drum(49, 0, 0.5);
+      for (var s1 = 0; s1 < 8; s1++) drum(s1 === 7 ? 46 : 42, s1, s1 % 2 ? 0.32 : 0.45);
       for (var s2 = 0; s2 < 8; s2++) bass(s2 % 4 === 2 ? bassRoot + 12 : bassRoot, s2, 0.45, 0.8);
       [0, 3, 4, 6].forEach(function (s) { chordNotes("piano", 60, when + s * beat / 2, beat * 0.9, 0.42, false); });
       chordNotes("pad", 57, when, barDur, 0.34, true, 0.2);
@@ -599,7 +660,7 @@
       });
     } else if (style === "ballata") {
       drum(36, 0, 0.8); drum(38, 4, 0.65);
-      [0, 2, 4, 6].forEach(function (s) { drum(42, s, 0.3); });
+      [0, 2, 4, 6].forEach(function (s) { drum(51, s, 0.34); });
       bass(bassRoot, 0, 1.9, 0.9); bass(fifth, 4, 1.9, 0.8);
       var arp = chordTones(token, 60).concat([chordTones(token, 60)[0] + 12]);
       for (var s3 = 0; s3 < 8; s3++)
@@ -613,7 +674,7 @@
     } else { /* morbido */
       drum(36, 0, 0.85); drum(36, 4, 0.7);
       drum(38, 2, 0.6); drum(38, 6, 0.6);
-      for (var s4 = 0; s4 < 8; s4++) drum(42, s4, s4 % 2 ? 0.22 : 0.34);
+      for (var s4 = 0; s4 < 8; s4++) drum(s4 === 7 ? 46 : 42, s4, s4 % 2 ? 0.22 : 0.34);
       bass(bassRoot, 0, 1.8, 0.9); bass(fifth, 4, 1.8, 0.78);
       chordNotes("piano", 60, when, beat * 1.9, 0.48, false);
       chordNotes("piano", 60, when + beat * 2, beat * 1.9, 0.42, false);
@@ -710,7 +771,7 @@
     if (followActive || micStream) stopListening(false);
     clearTimeout(finalTimer);
     playing = false; paused = false; finished = false;
-    pausedBar = 0; currentBar = -1; countInBeat = 0;
+    pausedBar = 0; currentBar = -1; countInBeat = 0; barBeat = 0; barProgress = 0;
     clearInterval(timer);
     if (ctx) stopSources();
     queue = [];
@@ -795,6 +856,7 @@
       forceSolo: rem < 4
     });
     lastTriggerAt = performance.now();
+    startUiLoop();
   }
   function setPosition(pos, source) {
     if (!seq.length) return;
@@ -1022,19 +1084,22 @@
   function highlightPosition() {
     var body = document.getElementById("songBody");
     if (!body) return;
+    var idx = displayIndex();
     if (occSeqKey !== songId + ":" + seq.length + ":" + appShift() ||
-        (occMap[followPos] && !document.contains(occMap[followPos]))) mapOccurrences();
+        (occMap[idx] && !document.contains(occMap[idx]))) mapOccurrences();
+    if (idx === highlightedIndex && panelOpen()) return;
+    highlightedIndex = idx;
     body.querySelectorAll(".banda-here,.banda-nextseg").forEach(function (seg) {
       seg.classList.remove("banda-here"); seg.classList.remove("banda-nextseg");
     });
-    if (!panelOpen() || settings.mode !== "seguimi") return;
-    var here = occMap[followPos], next = occMap[followPos + 1];
+    if (!panelOpen()) { highlightedIndex = -2; return; }
+    var here = occMap[idx], next = occMap[idx + 1];
     if (here) {
       here.classList.add("banda-here");
       var scrollerEl = document.getElementById("scroller");
-      if (scrollerEl) {
+      if (scrollerEl && (playing || followActive)) {
         var r = here.getBoundingClientRect(), sr = scrollerEl.getBoundingClientRect();
-        if (r.top < sr.top + 70 || r.bottom > sr.bottom - 160)
+        if (r.top < sr.top + 70 || r.bottom > sr.bottom - 190)
           here.scrollIntoView({ block: "center", behavior: "smooth" });
       }
     }
@@ -1087,6 +1152,19 @@
       els.miniInfo.textContent = "→ " + els.next.textContent + " · " + (idx + 1) + "/" + seq.length +
         (followActive ? " · 🎤" : "");
     }
+    /* countdown battuta: pallini 4-3-2-1 + barra verso il prossimo accordo */
+    if (els.cdDots) {
+      var active = playing || followActive;
+      var remainBeats = countInBeat > 0 ? countInBeat : Math.max(1, 4 - barBeat);
+      els.cdLabel.textContent = countInBeat > 0 ? "Count-in" :
+        (active ? "Prossimo tra" : "Battuta");
+      els.cdDots.forEach(function (dot, i) {
+        dot.classList.toggle("on", active && (4 - i) <= remainBeats);
+        dot.classList.toggle("now", active && (4 - i) === remainBeats);
+      });
+      els.cdFill.style.width = Math.round((active ? barProgress : 0) * 100) + "%";
+      els.miniCd.textContent = active ? "●".repeat(remainBeats) + "○".repeat(4 - remainBeats) : "";
+    }
     var nextIsSolo = seq.length && settings.inst.elettrica.on &&
       ((idx + 1 < seq.length && (idx + 1) % 4 === 3) || idx + 1 === seq.length ||
        (settings.mode === "seguimi" && remaining() === 4));
@@ -1114,17 +1192,29 @@
         var cur = null;
         queue.forEach(function (q) { if (q.start <= nowT && nowT < q.start + q.dur) cur = q; });
         if (cur && cur.countIn) {
-          countInBeat = 4 - Math.floor((nowT - cur.start) / (cur.dur / 4));
+          barProgress = Math.min(1, Math.max(0, (nowT - cur.start) / cur.dur));
+          barBeat = Math.min(3, Math.floor(barProgress * 4));
+          countInBeat = 4 - barBeat;
           currentBar = -1;
         } else if (cur) {
           countInBeat = 0;
+          barProgress = Math.min(1, Math.max(0, (nowT - cur.start) / cur.dur));
+          barBeat = Math.min(3, Math.floor(barProgress * 4));
           currentBar = cur.final ? seq.length - 1 : cur.index;
         }
+        highlightPosition();
         queue = queue.filter(function (q) { return q.start + q.dur > nowT - 1; });
         if (!settings.loop && nextIndex > seq.length && nowT >= nextTime) finishNatural();
         updateUi();
+      } else if (followActive && lastTriggerAt) {
+        /* seguimi: countdown stimato sul tempo rilevato */
+        var elapsed = (performance.now() - lastTriggerAt) / 1000;
+        barProgress = Math.min(1, elapsed / estBarDur());
+        barBeat = Math.min(3, Math.floor(barProgress * 4));
+        highlightPosition();
+        updateUi();
       }
-    }, 100);
+    }, 50);
   }
 
   /* ---------- apertura / cambio brano ---------- */
@@ -1232,6 +1322,8 @@
         counters: JSON.parse(JSON.stringify(counters)),
         rms: rms(),
         mode: settings.mode, followPos: followPos, followActive: followActive,
+        countInBeat: countInBeat, barBeat: barBeat, barProgress: barProgress,
+        highlightedIndex: highlightedIndex,
         detectedName: detectedName, detectedConf: detectedConf, micLevel: micLevel,
         estBarDur: estBarDur(), remaining: seq.length ? remaining() : null,
         seqWords: seqWords.slice()

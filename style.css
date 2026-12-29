@@ -437,3 +437,21 @@ html[data-theme="light"] .glow{opacity:.35}
 .banda-note-inline{color:var(--muted);font-size:.85rem}
 .seg.banda-here{background:color-mix(in oklch,var(--accent) 32%,transparent);border-radius:6px;outline:2px solid var(--accent);outline-offset:1px}
 .seg.banda-nextseg{outline:2px dashed var(--gold);outline-offset:1px;border-radius:6px}
+/* Banda Live: countdown battuta + accordo illuminato a tempo */
+.banda-countdown{display:flex;align-items:center;gap:.45rem;margin:.55rem 0 .2rem}
+.banda-cd-label{font-size:.72rem;letter-spacing:.18em;text-transform:uppercase;color:var(--gold);font-weight:700;white-space:nowrap}
+.banda-cd-dot{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-family:"Geist Mono",ui-monospace,monospace;font-weight:700;font-size:.95rem;color:var(--muted);border:2px solid var(--border);background:var(--chip);transition:all .15s ease}
+.banda-cd-dot.on{color:var(--darktext);background:var(--gold);border-color:var(--gold)}
+.banda-cd-dot.now{transform:scale(1.22);background:var(--accent);border-color:var(--accent);box-shadow:0 0 0 5px color-mix(in oklch,var(--accent) 30%,transparent)}
+.banda-cd-bar{flex:1;height:10px;border-radius:999px;background:var(--chip);border:1px solid var(--border);overflow:hidden;min-width:70px}
+.banda-cd-fill{height:100%;width:0;background:linear-gradient(90deg,var(--gold),var(--accent));border-radius:999px;transition:width .05s linear}
+.banda-mini-cd{color:var(--accent);letter-spacing:.18em;font-size:.8rem;white-space:nowrap}
+.seg{transition:background .18s ease,outline-color .18s ease}
+.seg.banda-here{background:color-mix(in oklch,var(--accent) 42%,transparent);outline:3px solid var(--accent);box-shadow:0 0 14px color-mix(in oklch,var(--accent) 55%,transparent)}
+.seg.banda-here .ch{color:var(--darktext);font-weight:800}
+.seg.banda-nextseg{animation:banda-pulse 0.9s ease-in-out infinite}
+@keyframes banda-pulse{0%,100%{outline-color:var(--gold)}50%{outline-color:var(--accent);background:color-mix(in oklch,var(--gold) 24%,transparent)}}
+@media (prefers-reduced-motion:reduce){.seg.banda-nextseg{animation:none}.banda-cd-dot{transition:none}}
+
+.banda-home{margin:1rem 0;padding:.9rem 1rem;border:2px solid var(--accent);border-radius:16px;background:color-mix(in oklch,var(--accent) 18%,transparent);display:flex;gap:.8rem;align-items:center;flex-wrap:wrap;font-size:1rem;line-height:1.45}
+.banda-home strong{color:var(--accent);font-size:1.15rem;white-space:nowrap}
