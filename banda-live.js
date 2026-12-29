@@ -16,7 +16,7 @@
    API standard (AudioContext, decodeAudioData, fetch, localStorage):
    funziona su iPhone Safari, Chrome e Firefox su Windows. */
 (function () {
-  var VERSION = "20261229-1145";
+  var VERSION = "20261229-1200";
   var LS_KEY = "canzoniere-banda-live-v3"; /* v3: basso/piano/elettrica nuovi, mix rifatto */
 
   var INSTRUMENTS = [
@@ -27,7 +27,7 @@
     { id: "archi", label: "Archi", on: false, vol: 0.5 },
     { id: "xilofono", label: "Xilofono", on: false, vol: 0.55 },
     { id: "cori", label: "Cori", on: false, vol: 0.34 },
-    { id: "elettrica", label: "Elettrica (solo assoli finali)", on: true, vol: 0.8 }
+    { id: "elettrica", label: "Elettrica (solo chiusura finale)", on: true, vol: 0.8 }
   ];
 
   var settings = { bpm: 90, style: "morbido", loop: false, countIn: true, mode: "seguimi", inst: {} };
@@ -59,9 +59,9 @@
   var EN_IDX = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
   function parseRoot(part) {
     var m = part.match(/^(Do|Re|Mi|Fa|Sol|La|Si)(#|b)?(.*)$/);
-    if (m) return { semi: ((IT_IDX[m[1]] + (m[2] === "#" ? 1 : m[2] === "b" ? -1 : 0)) % 12 + 12) % 12, suffix: m[3] || "", italian: true };
+    if (m) return { semi: ((IT_IDX[m[1]] + (m[2] === "#" ? 1 : m[2] === "b" ? -1 : 0)) % 12 + 12) % 12, suffix: m[3] || "", italian: true, acc: m[2] || "" };
     m = part.match(/^([A-G])(#|b)?(.*)$/);
-    if (m) return { semi: ((EN_IDX[m[1]] + (m[2] === "#" ? 1 : m[2] === "b" ? -1 : 0)) % 12 + 12) % 12, suffix: m[3] || "", italian: false };
+    if (m) return { semi: ((EN_IDX[m[1]] + (m[2] === "#" ? 1 : m[2] === "b" ? -1 : 0)) % 12 + 12) % 12, suffix: m[3] || "", italian: false, acc: m[2] || "" };
     return null;
   }
   function parseChordB(token) {
@@ -70,39 +70,72 @@
     if (slash.length > 2) return null;
     var main = parseRoot(slash[0]);
     if (!main) return null;
-    if (!/^(m|maj|min|dim|aug|sus|add)?\d{0,2}(sus\d|add\d{1,2})?\+?$/.test(main.suffix) &&
-        !/^(7\+|maj7|m7|m9|9|11|13|6|69|5|4|2|ø7?|°7?|7\/4)$/.test(main.suffix)) return null;
+    if (!/^(m|maj|min|dim|aug|sus|add|dd)?\d{0,2}(sus\d|add\d{1,2})?\+?$/.test(main.suffix) &&
+        !/^(7\+|maj7|m7\+|m7|m9|9|11|13|6|69|5|4|2|-|-7|ø7?|°7?|7\/4)$/.test(main.suffix)) return null;
     var bass = null;
     if (slash.length === 2) { bass = parseRoot(slash[1]); if (!bass || bass.suffix) return null; }
-    return { semi: main.semi, suffix: main.suffix, italian: main.italian, bassSemi: bass ? bass.semi : null };
+    return { semi: main.semi, suffix: main.suffix, italian: main.italian, acc: main.acc, bassSemi: bass ? bass.semi : null, bassAcc: bass ? bass.acc : "" };
   }
-  function isMinor(suffix) { return /^m(?!aj)/.test(suffix) || /^min/.test(suffix); }
+  function isMinor(suffix) {
+    var s = suffix || "";
+    return s === "-" || s === "-7" || /^m(?!aj)/.test(s) || /^min/.test(s);
+  }
   function intervals(suffix) {
     var s = suffix || "";
-    if (/dim|°/.test(s)) return /7/.test(s) ? [0, 3, 6, 9] : [0, 3, 6];
-    if (/aug|\+/.test(s)) return [0, 4, 8];
-    if (/sus2/.test(s)) return [0, 2, 7];
-    if (/sus/.test(s)) return [0, 5, 7];
+    if (/dim|°|ø/.test(s)) return /7|ø/.test(s) ? [0, 3, 6, 9] : [0, 3, 6];
+    /* «7+» italiano = settima maggiore (Fa7+, Mib7+), NON aumentato:
+       prima cadeva in aug [0,4,8] e banda/riconoscimento erano in
+       un'altra tonalita' in brani come Bouquet (918 occorrenze) */
+    if (s === "7+") return [0, 4, 7, 11];
+    if (s === "m7+") return [0, 3, 7, 11];
+    if (/maj9/.test(s)) return [0, 4, 7, 11, 14];
+    if (/maj7/.test(s)) return [0, 4, 7, 11];
+    if (/aug/.test(s) || s === "5+" || s === "+") return [0, 4, 8];
+    if (/sus2/.test(s) || s === "2") return [0, 2, 7];
+    if (/7sus4|sus4.*7/.test(s)) return [0, 5, 7, 10];
+    if (/sus/.test(s) || s === "4" || s === "m4") return [0, 5, 7];
     if (s === "5") return [0, 7];
     var base = isMinor(s) ? [0, 3, 7] : [0, 4, 7];
-    if (/maj7|maj9/.test(s)) base.push(11);
-    else if (/7|9|11|13/.test(s)) base.push(10);
-    if (/add9|^9|m9|maj9/.test(s)) base.push(14);
+    if (/add9|dd9/.test(s)) { base.push(14); return base; }
+    if (/7|9|11|13/.test(s)) base.push(10);
+    if (/^9|m9/.test(s)) base.push(14);
     if (/(^|[^0-9])6/.test(s)) base.push(9);
     return base;
   }
+  /* TONALITA' (29/12/2026, Lalo: «non rispettano tonalita' suonata»).
+     Nel canzoniere: testo mostrato = accordo originale + trasposizione
+     - capotasto (le FORME da suonare). Suono reale della chitarra col
+     capotasto = forma + capo = originale + trasposizione.
+     Quindi: pannello/highlight mostrano la FORMA (come il testo),
+     banda e riconoscimento microfono seguono il SUONO REALE.
+     Prima il pannello mostrava il suono reale mentre il testo mostrava
+     la forma (e con capo>0 l'highlight non trovava l'accordo):
+     sembrava un'altra tonalita'. */
   function appShift() { try { return typeof shift === "number" ? shift : 0; } catch (e) { return 0; } }
+  function appCapo() { try { return typeof capoSel === "number" ? capoSel : 0; } catch (e) { return 0; } }
+  function displayShift() { return appShift() - appCapo(); } /* forme nel testo */
+  function soundingShift() { return appShift(); }             /* suono reale */
   function appNotation() { try { return typeof notation === "string" ? notation : "orig"; } catch (e) { return "orig"; } }
-  function chordName(token) {
+  var IT_FLAT = ["Do", "Reb", "Re", "Mib", "Mi", "Fa", "Solb", "Sol", "Lab", "La", "Sib", "Si"];
+  var EN_FLAT = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
+  function spellName(token, sh) {
     var p = parseChordB(token); if (!p) return token;
     var n = appNotation();
+    if (sh === 0 && n === "orig") return token; /* Mib resta Mib, non Re# */
     var italian = n === "it" ? true : n === "en" ? false : p.italian;
-    var roots = italian ? IT : EN;
-    var sh = appShift();
+    /* grafia bemolle se l'accordo originale e' bemolle o si scende */
+    var flat = p.acc === "b" || sh < 0;
+    var roots = italian ? (flat ? IT_FLAT : IT) : (flat ? EN_FLAT : EN);
     var out = roots[((p.semi + sh) % 12 + 12) % 12] + p.suffix;
-    if (p.bassSemi !== null) out += "/" + roots[((p.bassSemi + sh) % 12 + 12) % 12];
+    if (p.bassSemi !== null) {
+      var broots = italian ? ((p.bassAcc === "b" || sh < 0) ? IT_FLAT : IT)
+                           : ((p.bassAcc === "b" || sh < 0) ? EN_FLAT : EN);
+      out += "/" + broots[((p.bassSemi + sh) % 12 + 12) % 12];
+    }
     return out;
   }
+  function chordName(token) { return spellName(token, displayShift()); }   /* forma, come il testo */
+  function soundingName(token) { return spellName(token, soundingShift()); } /* suono reale */
   function extractSequence(song) {
     var body = "";
     try { body = typeof bodyOf === "function" ? bodyOf(song) : (song.body || ""); }
@@ -136,8 +169,13 @@
   var followPos = 0, followActive = false, micStream = null, micAnalyser = null;
   var detectTimer = null, repeatTimer = null, finalTimer = null;
   var detectedName = "—", detectedConf = 0, micLevel = 0, uncertainSince = 0;
-  var voteKey = null, voteCount = 0, lastAdvanceAt = 0, lastTriggerAt = 0;
-  var advanceIntervals = [], occMap = [], occSeqKey = "";
+  var voteKey = null, voteCount = 0, voteSince = 0, voteMisses = 0;
+  var lastAdvanceAt = 0, lastTriggerAt = 0, lastOnsetAt = 0, blankUntil = 0;
+  var prevMicLevel = 0, lastMargin = 0, lastCurScore = 0, lastNextScore = 0;
+  var testClockOffset = 0; /* solo hook di test: orologio virtuale */
+  function nowMs() { return performance.now() + testClockOffset; }
+  function resetVote() { voteKey = null; voteCount = 0; voteSince = 0; voteMisses = 0; }
+  var advanceIntervals = [], occMap = [], occSeqKey = "", lastTonalityKey = "";
   INSTRUMENTS.forEach(function (i) { counters.notes[i.id] = 0; readiness[i.id] = { state: "attesa", ready: 0, total: 0 }; });
 
   /* ---------- DOM ---------- */
@@ -199,9 +237,10 @@
     navRow.appendChild(el("span", "banda-note-inline", "o tocca un accordo nel testo: «riprendi da qui»"));
     els.followPanel.appendChild(navRow);
     els.followPanel.appendChild(el("p", "banda-note",
-      "Suona tu: col microfono riconosco in che punto del brano sei (finestra di ~8 accordi avanti) " +
-      "e la banda ti segue, con assolo e chiusura nel finale. Cuffie consigliate, così il microfono " +
-      "sente la tua chitarra e non la banda. Se la posizione è incerta te lo dichiaro e resto fermo: " +
+      "Suona tu: col microfono riconosco in che punto del brano sei e la banda ti segue, " +
+      "con chiusura elettrica solo sull'ultimo accordo. Avanzo di un accordo solo con una pennata nuova tua " +
+      "e il prossimo accordo chiaro: la banda nelle casse non si comanda da sola (cancellazione " +
+      "eco attiva, cuffie comunque meglio). Se la posizione è incerta te lo dichiaro e resto fermo: " +
       "correggimi con Avanti/Indietro o toccando l'accordo nel testo."));
     sheet.appendChild(els.followPanel);
 
@@ -311,7 +350,7 @@
       "«Automatico BPM»: playback a tempo fisso per provare senza microfono, 1 accordo = 1 battuta 4/4, " +
       "con la trasposizione corrente applicata (col capotasto suona la tonalità trasposta, " +
       "sul foglio restano le forme). A fine sequenza: chiusura finale, poi stop o loop. " +
-      "L'elettrica suona solo negli assoli finali (4ª battuta di ogni ciclo di 4 e chiusura). " +
+      "L'elettrica è spenta sempre, tranne la chiusura sull'ultimo accordo del brano. " +
       "Spazio = Play/Pausa fuori dai campi. Campioni veri: basso Growlybass, batteria " +
       "Big Rusty Drums ed elettrica Shinyguitar Karoryfer (CC0); piano a coda Salamander " +
       "Yamaha C5 di Alexander Holm (CC BY 3.0); pad organo, " +
@@ -642,14 +681,14 @@
   /* ---------- arrangiamento ---------- */
   function chordTones(token, baseMidi) {
     var p = parseChordB(token);
-    var root = baseMidi + ((p.semi + appShift()) % 12);
+    var root = baseMidi + (((p.semi + soundingShift()) % 12) + 12) % 12;
     if (root > baseMidi + 6) root -= 12;
     return intervals(p.suffix).map(function (iv) { return root + iv; });
   }
   function rootMidi(token, baseMidi) {
     var p = parseChordB(token);
     var semi = p.bassSemi !== null ? p.bassSemi : p.semi;
-    return baseMidi + ((semi + appShift()) % 12);
+    return baseMidi + (((semi + soundingShift()) % 12) + 12) % 12;
   }
   function scheduleBar(index, when, isFinal, opts) {
     opts = opts || {};
@@ -731,30 +770,36 @@
         playNote("xilofono", chordTones(token, 72)[i % tones.length], when + s * beat / 2, beat * 1.6, 0.4);
       });
     }
-    /* Elettrica: solo 4ª battuta di ogni ciclo di 4 e chiusura finale */
     if (opts.swell && !isFinal) {
       drum(43, 4, 0.65); drum(45, 5, 0.65); drum(47, 6, 0.75); drum(38, 7, 0.55);
       chordNotes("archi", 60, when, barDur, 0.5, true, 0.2);
       chordNotes("cori", 62, when, barDur, 0.48, true, 0.25);
     }
-    var soloBar = isFinal || opts.forceSolo || index % 4 === 3;
+    /* Elettrica SPENTA sempre, tranne la chiusura finale vera
+       (29/12/2026, Lalo: «assolo parte a caso non c'entra: solo
+       finali veri, altrimenti spenta»). Via assoli ogni 4 battute
+       e nelle ultime 4 posizioni. Scala sulla tonalita' reale
+       dell'accordo finale (trasposizione inclusa, capo escluso). */
+    var soloBar = !!isFinal;
     if (soloBar) {
-      counters.electricBars.push(isFinal ? "finale" : index);
-      var scale = isMinor(p.suffix) ? [0, 3, 5, 7, 10, 12, 15] : [0, 2, 4, 7, 9, 12, 16];
-      var leadRoot = 64 + ((p.semi + appShift()) % 12);
+      counters.electricBars.push("finale");
+      var scale = /dim|°|ø/.test(p.suffix) ? [0, 3, 6, 9, 12, 15]
+        : isMinor(p.suffix) ? [0, 3, 5, 7, 10, 12, 15]
+        : /7\+|maj7|maj9/.test(p.suffix) ? [0, 2, 4, 7, 11, 12, 16]
+        : /7|9|11|13/.test(p.suffix) ? [0, 2, 4, 7, 9, 10, 12]
+        : [0, 2, 4, 7, 9, 12, 16];
+      var leadRoot = 64 + (((p.semi + soundingShift()) % 12) + 12) % 12;
       if (leadRoot > 70) leadRoot -= 12;
       /* frase da chitarrista: poche note, pause, bending sulla terza,
          vibrato sulle lunghe, risoluzione sulla fondamentale */
-      var phrase = isFinal
-        ? [[4, 0, 1.5, 0.85, -2], [3, 1.5, 0.5, 0.7, 0], [2, 2, 0.5, 0.72, 0], [5, 2.5, 1.5, 0.9, 0]]
-        : [[2, 0, 0.5, 0.78, 0], [4, 0.5, 1.5, 0.88, -2], [3, 2, 0.5, 0.72, 0],
-           [4, 2.5, 0.5, 0.8, 0], [5, 3, 1, 0.85, 0]];
+      var phrase = [[4, 0, 1.5, 0.85, -2], [3, 1.5, 0.5, 0.7, 0],
+                    [2, 2, 0.5, 0.72, 0], [5, 2.5, 1.5, 0.9, 0]];
       phrase.forEach(function (n) {
         playNote("elettrica", leadRoot + scale[n[0]], when + n[1] * beat, n[2] * beat * 1.08, n[3],
           { bendFrom: n[4], bendTime: 0.18, vibrato: n[2] >= 1 });
       });
     }
-    counters.bars.push({ index: index, chord: chordName(token), final: !!isFinal });
+    counters.bars.push({ index: index, chord: soundingName(token), forma: chordName(token), final: !!isFinal });
     queue.push({ index: index, start: when, dur: barDur, final: !!isFinal, countIn: false });
   }
   function scheduleCountIn(when) {
@@ -868,7 +913,7 @@
     } else if (id === "elettrica") {
       var p = parseChordB(token);
       var scale = isMinor(p.suffix) ? [0, 3, 5, 7, 10, 12] : [0, 2, 4, 7, 9, 12];
-      var leadRoot = 64 + ((p.semi + appShift()) % 12); if (leadRoot > 70) leadRoot -= 12;
+      var leadRoot = 64 + (((p.semi + soundingShift()) % 12) + 12) % 12; if (leadRoot > 70) leadRoot -= 12;
       [[2, 0, 0.35, 0], [4, 0.35, 0.8, -2], [5, 1.2, 0.9, 0]].forEach(function (n) {
         playNote(id, leadRoot + scale[n[0]], t + n[1], n[2], 0.85,
           { dest: dest, bendFrom: n[3], bendTime: 0.18, vibrato: n[2] >= 0.8 });
@@ -895,13 +940,19 @@
 
   /* ---------- score-following: seguimi mentre suono ---------- */
   function estBarDur() {
-    if (!advanceIntervals.length) return 240 / settings.bpm;
+    /* ancorata al BPM impostato: intervalli sporchi (o auto-innescati
+       dalla banda nelle casse) non possono farla collassare a ~1 s,
+       altrimenti dwell e ripetizioni si accorciano e la posizione
+       corre da sola (bug «le note saltano per i cavoli loro»). */
+    var base = 240 / settings.bpm;
+    if (!advanceIntervals.length) return base;
     var sorted = advanceIntervals.slice().sort(function (a, b) { return a - b; });
     var med = sorted[Math.floor(sorted.length / 2)];
-    return Math.min(6, Math.max(1.2, med));
+    return Math.min(Math.min(6, base * 1.8), Math.max(Math.max(1.1, base * 0.55), med));
   }
+  function minPosMs() { return Math.min(1600, Math.max(900, estBarDur() * 400)); }
   function remaining() { return seq.length - 1 - followPos; }
-  function isSoloPos(pos) { return pos % 4 === 3 || (seq.length - 1 - pos) < 4; }
+  function isSoloPos(pos) { return pos >= seq.length - 1; } /* solo finale vero */
   function triggerPosition() {
     if (!ctx || !seq.length) return;
     var dur = estBarDur();
@@ -911,26 +962,28 @@
     scheduleBar(followPos, ctx.currentTime + 0.03, rem === 0, {
       beat: dur / 4,
       sparse: followPos < 2 && rem >= 4,
-      swell: rem > 0 && rem <= 4,
-      forceSolo: rem < 4
+      swell: rem > 0 && rem <= 4
     });
-    lastTriggerAt = performance.now();
+    lastTriggerAt = nowMs();
+    /* blanking: l'attacco della banda stessa (basso/piano/batteria)
+       non deve votare per il prossimo accordo */
+    blankUntil = lastTriggerAt + 450;
     startUiLoop();
   }
   function setPosition(pos, source) {
     if (!seq.length) return;
     pos = Math.max(0, Math.min(seq.length - 1, pos));
-    var nowT = performance.now();
+    var nowT = nowMs();
     if (source !== "inizio" && pos !== followPos && lastAdvanceAt) {
       var iv = (nowT - lastAdvanceAt) / 1000;
-      if (iv > 0.6 && iv < 8) {
+      if (iv > 0.9 && iv < 8) {
         advanceIntervals.push(iv);
         if (advanceIntervals.length > 4) advanceIntervals.shift();
       }
     }
     followPos = pos;
     lastAdvanceAt = nowT;
-    voteKey = null; voteCount = 0;
+    resetVote();
     clearTimeout(finalTimer);
     if (followActive || source === "manuale" || source === "test") {
       if (samplesLoaded) triggerPosition();
@@ -959,57 +1012,89 @@
   function chordKey(token) {
     var p = parseChordB(token);
     /* estensione inclusa: Rem e Rem7 sono posizioni diverse nel brano */
-    return p ? ((p.semi + appShift()) % 12) + ":" + p.suffix.replace(/^min/, "m") : "?";
+    return p ? (((p.semi + soundingShift()) % 12) + 12) % 12 + ":" + p.suffix.replace(/^min/, "m") : "?";
   }
-  /* Nucleo di avanzamento STABILE (29/12/2026, Lalo: «gli accordi
-     saltano righe»): la posizione avanza SOLO di un accordo alla volta,
-     mai salti avanti di piu posizioni e mai salti indietro automatici
-     (indietro solo a mano o toccando l'accordo nel testo). Servono
-     3 rilevamenti consecutivi dello stesso prossimo accordo, confidenza
-     alta e un tempo minimo sulla posizione corrente: un rilevamento
-     sporco o il suono della banda stessa non possono far saltare righe. */
-  function processDetection(token, confidence, level) {
-    detectedName = chordName(token); detectedConf = confidence; micLevel = level;
-    if (!seq.length || confidence < 0.52) {
-      if (level > 0.02 && confidence < 0.52) {
-        if (!uncertainSince) uncertainSince = performance.now();
-        else if (performance.now() - uncertainSince > 2500)
+  /* Nucleo di avanzamento STABILE v2 (29/12/2026, Lalo: «le note
+     saltano per i cavoli loro» sul PC). Cause della v1, trovate nel
+     codice: (1) la banda suona nelle casse del PC e il microfono la
+     risente: con echoCancellation spenta e confidenza quasi sempre
+     alta (dot senza penalita' per le note fuori accordo), bastavano
+     3 frame = 390 ms in cui il prossimo accordo somigliava un po'
+     piu' del corrente per avanzare, poi la banda suonava il nuovo
+     accordo e il giro ricominciava da solo; (2) accordo ripetuto in
+     sequenza avanzava a tempo sentendo la banda stessa; (3) i voti
+     sopravvivevano al silenzio; (4) gli intervalli auto-innescati
+     accorciavano la battuta stimata e quindi ogni attesa.
+     Ora, per avanzare di UN accordo servono TUTTE queste cose:
+     - cancellazione eco attiva sul microfono (la banda nelle casse
+       viene sottratta dal browser; cuffie comunque meglio);
+     - un ATTACCO nuovo tuo (pennata) dopo l'ingresso in posizione:
+       senza pennata non si avanza MAI, qualunque cosa senta il
+       microfono (e' la garanzia contro l'auto-innesco dalle casse);
+     - il prossimo accordo deve battere il corrente con margine vero
+       (coseno con penalita' per le note fuori accordo), non di un pelo;
+     - 5 frame buoni consecutivi (max 1 mancato) su >=520 ms;
+     - tempo minimo in posizione ~45% di battuta (min 1 s);
+     - niente voti nei 450 ms dopo l'attacco della banda;
+     - silenzio o frame sporchi azzerano i voti.
+     Mai salti di piu' posizioni, mai indietro automatico. */
+  function processDetection(token, confidence, level, ev) {
+    var now = nowMs();
+    if (ev && ev.onset) lastOnsetAt = now;
+    if (ev) { lastMargin = ev.margin; lastCurScore = ev.cur; lastNextScore = ev.next; }
+    detectedName = soundingName(token); detectedConf = confidence; micLevel = level;
+    if (!seq.length) { resetVote(); updateDetectedUi(); return false; }
+    var key = chordKey(token);
+    var curKey = chordKey(seq[followPos]);
+    var nextPos = followPos + 1;
+    var nextKey = nextPos < seq.length ? chordKey(seq[nextPos]) : null;
+    var freshOnset = !!(lastOnsetAt && lastOnsetAt > lastAdvanceAt && now - lastOnsetAt < Math.max(1800, minPosMs() + 1000));
+    function miss() {
+      if (voteKey !== null) { voteMisses++; if (voteMisses > 1) resetVote(); }
+    }
+    function uncertain() {
+      if (level > 0.02) {
+        if (!uncertainSince) uncertainSince = now;
+        else if (now - uncertainSince > 2500)
           setStatus("Posizione incerta: sento suonare ma non riconosco bene l'accordo, resto su " +
             chordName(seq[followPos]) + ". Correggimi con Avanti/Indietro o tocca l'accordo nel testo.");
       }
-      voteKey = null; voteCount = 0;
-      updateDetectedUi();
-      return false;
     }
-    uncertainSince = 0;
-    var key = chordKey(token);
-    if (key === chordKey(seq[followPos])) {
-      voteKey = null; voteCount = 0;
-      /* stesso accordo ripetuto in sequenza: avanzo di uno solo dopo
-         circa una battuta su questa posizione, mai prima */
-      if (followPos + 1 < seq.length && chordKey(seq[followPos + 1]) === key &&
-          lastAdvanceAt && performance.now() - lastAdvanceAt > estBarDur() * 900) {
-        setPosition(followPos + 1, "microfono");
-        return true;
+    if (key === curKey) {
+      /* accordo ripetuto in sequenza: MAI a tempo da solo (sentirebbe
+         la banda stessa). Solo con una pennata nuova tua, dopo il
+         tempo minimo, e corrente riconosciuto bene per 3 frame. */
+      var strongCur = ev ? (ev.cur >= 0.55 && ev.margin >= -0.05) : confidence >= 0.6;
+      if (nextKey === key && strongCur && freshOnset &&
+          now - lastAdvanceAt >= minPosMs() && now >= blankUntil) {
+        if (voteKey === "ripeti" + followPos) voteCount++;
+        else { voteKey = "ripeti" + followPos; voteCount = 1; voteSince = now; voteMisses = 0; }
+        updateDetectedUi();
+        if (voteCount >= 3 && now - voteSince >= 260) {
+          setPosition(nextPos, "microfono");
+          return true;
+        }
+        return false;
       }
-      updateDetectedUi(); return false;
+      resetVote(); uncertainSince = 0; updateDetectedUi(); return false;
     }
-    var nextPos = followPos + 1;
-    if (nextPos >= seq.length || key !== chordKey(seq[nextPos])) {
-      /* accordo diverso dal prossimo atteso: resto qui, niente salti */
-      voteKey = null; voteCount = 0;
-      updateDetectedUi();
-      return false;
+    if (key !== nextKey) { miss(); uncertain(); updateDetectedUi(); return false; }
+    /* candidato = prossimo accordo atteso: servono le prove vere */
+    var strong = ev ? (ev.margin >= 0.10 && ev.next >= 0.60) : confidence >= 0.6;
+    if (!strong) { miss(); uncertain(); updateDetectedUi(); return false; }
+    uncertainSince = 0;
+    if (now < blankUntil || now - lastAdvanceAt < minPosMs()) {
+      resetVote(); updateDetectedUi(); return false;
     }
-    /* tempo minimo sulla posizione: niente avanzamenti a raffica */
-    var dwellMs = Math.min(1400, Math.max(650, estBarDur() * 320));
-    if (lastAdvanceAt && performance.now() - lastAdvanceAt < dwellMs) {
-      updateDetectedUi();
-      return false;
+    if (!freshOnset) {
+      /* nessun attacco tuo: quasi certamente e' la banda nelle casse
+         o il riverbero della stanza, non un cambio tuo */
+      resetVote(); updateDetectedUi(); return false;
     }
-    if (voteKey === nextPos) voteCount++; else { voteKey = nextPos; voteCount = 1; }
+    if (voteKey === nextPos) voteCount++;
+    else { voteKey = nextPos; voteCount = 1; voteSince = now; voteMisses = 0; }
     updateDetectedUi();
-    if (voteCount < 3) return false;
+    if (voteCount < 5 || now - voteSince < 520) return false;
     setPosition(nextPos, "microfono");
     if (remaining() > 0)
       setStatus("Ti seguo: sei su " + chordName(seq[followPos]) + " (" + (followPos + 1) + " di " + seq.length + ")" +
@@ -1035,52 +1120,60 @@
     var binHz = ctx.sampleRate / micAnalyser.fftSize;
     for (var b = 1; b < fft.length; b++) {
       var freq = b * binHz;
-      if (freq < 75 || freq > 2400) continue;
+      if (freq < 80 || freq > 1800) continue;
       var mag = Math.pow(10, fft[b] / 20);
       if (!isFinite(mag)) continue;
       var midi = Math.round(69 + 12 * Math.log2(freq / 440));
-      chroma[((midi % 12) + 12) % 12] += mag;
+      /* compressione: il basso della banda non deve schiacciare tutto */
+      chroma[((midi % 12) + 12) % 12] += Math.sqrt(mag);
     }
+    /* sottrai il fondo comune: batteria, riverbero e casse alzano
+       tutte le 12 note insieme; senza questo ogni accordo sembra
+       presente e la confidenza e' sempre alta (auto-innesco) */
+    var sorted = chroma.slice().sort(function (a, b2) { return a - b2; });
+    var floor = sorted[6] * 0.9; /* mediana */
+    chroma = chroma.map(function (v) { return Math.max(0, v - floor); });
     var max = Math.max.apply(null, chroma.concat([0.000001]));
     return { chroma: chroma.map(function (v) { return v / max; }), level: level };
   }
   function templateScore(chroma, token) {
+    /* coseno con penalita': le note fuori accordo abbassano il
+       punteggio. Rumore largo = ~0.5 per tutti, margine ~0. */
     var p = parseChordB(token);
-    var root = ((p.semi + appShift()) % 12 + 12) % 12;
+    var root = ((p.semi + soundingShift()) % 12 + 12) % 12;
     var ivs = intervals(p.suffix);
-    var dot = 0, norm = 0;
+    var dot = 0, normT = 0, normC = 0;
+    chroma.forEach(function (v) { normC += v * v; });
     ivs.forEach(function (iv, idx) {
       var w = idx === 0 ? 1 : 0.8;
       dot += w * chroma[(root + iv) % 12];
-      norm += w * w;
+      normT += w * w;
     });
-    return dot / Math.sqrt(norm);
+    if (normC <= 0) return 0;
+    return dot / (Math.sqrt(normT) * Math.sqrt(normC));
   }
   function detectFrame() {
     if (!followActive || !micAnalyser) return;
     var data = chromaFromMic();
     micLevel = data.level;
-    if (data.level < 0.012) { updateDetectedUi(); return; }
-    var seen = {}, best = null, bestScore = 0, second = 0;
-    /* solo accordo corrente e prossimo: nessun candidato lontano puo
-       far saltare la posizione di righe */
-    var from = followPos, to = Math.min(seq.length - 1, followPos + 1);
-    for (var i = from; i <= to; i++) {
-      var k = chordKey(seq[i]);
-      if (seen[k]) continue;
-      seen[k] = true;
-      var sc = templateScore(data.chroma, seq[i]);
-      if (sc > bestScore) { second = bestScore; bestScore = sc; best = seq[i]; }
-      else if (sc > second) second = sc;
+    var now = nowMs();
+    /* pennata tua: salto di energia, fuori dall'attacco della banda */
+    var onset = data.level > 0.02 && data.level > prevMicLevel * 1.5 + 0.006 && now >= blankUntil;
+    prevMicLevel = data.level;
+    if (data.level < 0.018) {
+      /* silenzio: i voti NON sopravvivono (prima si accumulavano) */
+      resetVote(); detectedConf = 0; updateDetectedUi(); return;
     }
-    if (!best) return;
-    /* isteresi: se l'accordo corrente suona quasi quanto il migliore,
-       resto sul corrente (la banda stessa si sente nel microfono) */
+    if (!seq.length) return;
     var curScore = templateScore(data.chroma, seq[followPos]);
-    if (chordKey(best) !== chordKey(seq[followPos]) && curScore >= bestScore - 0.09)
-      best = seq[followPos];
-    var conf = Math.max(0, Math.min(1, bestScore - Math.max(0, second - 0.25)));
-    processDetection(best, conf, data.level);
+    var hasNext = followPos + 1 < seq.length;
+    var nextScore = hasNext ? templateScore(data.chroma, seq[followPos + 1]) : 0;
+    var sameNext = hasNext && chordKey(seq[followPos + 1]) === chordKey(seq[followPos]);
+    var margin = sameNext ? 0 : nextScore - curScore;
+    var best = (hasNext && !sameNext && margin > 0) ? seq[followPos + 1] : seq[followPos];
+    var conf = Math.max(0, Math.min(1, margin > 0 ? nextScore : curScore));
+    processDetection(best, conf, data.level,
+      { margin: margin, cur: curScore, next: sameNext ? curScore : nextScore, onset: onset });
   }
   function startListening() {
     buildDom();
@@ -1095,8 +1188,12 @@
       return;
     }
     setStatus("Chiedo il permesso microfono… Su Firefox Windows: lucchetto nella barra indirizzi → Permessi → Microfono → Consenti (e in Windows: Impostazioni → Privacy → Microfono).");
-    var constraints = { audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } };
+    /* cancellazione eco ACCESA: sul PC la banda esce dalle casse e
+       rientra nel microfono; senza, si comandava da sola e le note
+       saltavano. Il browser sottrae cio' che sta riproducendo. */
+    var constraints = { audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false } };
     navigator.mediaDevices.getUserMedia(constraints)
+      .catch(function () { return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true } }); })
       .catch(function () { return navigator.mediaDevices.getUserMedia({ audio: true }); })
       .then(function (stream) {
         micStream = stream;
@@ -1110,12 +1207,12 @@
         detectTimer = setInterval(detectFrame, 130);
         repeatTimer = setInterval(function () {
           if (followActive && remaining() > 0 && samplesLoaded &&
-              performance.now() - lastTriggerAt > estBarDur() * 1000) triggerPosition();
+              nowMs() - lastTriggerAt > estBarDur() * 1000) triggerPosition();
         }, 300);
         setPosition(followPos, "inizio");
         if (samplesLoaded) triggerPosition();
         setStatus("Ti ascolto: suona, seguo gli accordi del brano. Sei su " + chordName(seq[followPos]) +
-          " (" + (followPos + 1) + " di " + seq.length + "). Cuffie consigliate.");
+          " (" + (followPos + 1) + " di " + seq.length + "). Pennata nuova a ogni cambio: avanzo solo così, cuffie meglio.");
         showMini();
         updateUi();
       })
@@ -1164,13 +1261,13 @@
     }
     body.querySelectorAll(".seg").forEach(function (seg) { delete seg.dataset.bandaIdx; });
     occMap.forEach(function (seg, idx) { if (seg && seg.dataset.bandaIdx === undefined) seg.dataset.bandaIdx = String(idx); });
-    occSeqKey = songId + ":" + seq.length + ":" + appShift();
+    occSeqKey = songId + ":" + seq.length + ":" + displayShift() + ":" + appNotation();
   }
   function highlightPosition() {
     var body = document.getElementById("songBody");
     if (!body) return;
     var idx = displayIndex();
-    if (occSeqKey !== songId + ":" + seq.length + ":" + appShift() ||
+    if (occSeqKey !== songId + ":" + seq.length + ":" + displayShift() + ":" + appNotation() ||
         (occMap[idx] && !document.contains(occMap[idx]))) mapOccurrences();
     if (idx === highlightedIndex && panelOpen()) return;
     highlightedIndex = idx;
@@ -1225,7 +1322,8 @@
       els.next.textContent = nxt;
       els.pos.textContent = "Battuta " + (idx + 1) + " di " + seq.length +
         " · ciclo " + ((idx % 4) + 1) + "/4 · " + settings.bpm + " BPM" +
-        (appShift() ? " · trasposta " + (appShift() > 0 ? "+" : "") + appShift() : "");
+        (appCapo() > 0 ? " · capo " + appCapo() + ", suona " + soundingName(seq[idx]) :
+         appShift() ? " · trasposta " + (appShift() > 0 ? "+" : "") + appShift() : "");
       els.miniCur.textContent = chordName(seq[idx]);
       els.miniInfo.textContent = "→ " + nxt + " · " + (idx + 1) + "/" + seq.length;
     }
@@ -1235,6 +1333,10 @@
     if (settings.mode === "seguimi" && seq.length) {
       els.pos.textContent = "Sei qui: posizione " + (idx + 1) + " di " + seq.length +
         (seqWords[idx] ? " su «" + seqWords[idx] + "»" : "") +
+        (appCapo() > 0 ? " · capo " + appCapo() + ": forma " + chordName(seq[idx]) +
+          ", suona " + soundingName(seq[idx]) + " (banda sul suono reale)" :
+          appShift() !== 0 ? " · trasposta " + (appShift() > 0 ? "+" : "") + appShift() +
+          ": suona " + soundingName(seq[idx]) : "") +
         " · tempo stimato " + Math.round(240 / estBarDur()) + " BPM" +
         (remaining() <= 4 ? " · finale tra " + remaining() + " accordi" : "");
       els.miniInfo.textContent = "→ " + els.next.textContent + " · " + (idx + 1) + "/" + seq.length +
@@ -1253,10 +1355,8 @@
       els.cdFill.style.width = Math.round((active ? barProgress : 0) * 100) + "%";
       els.miniCd.textContent = active ? "●".repeat(remainBeats) + "○".repeat(4 - remainBeats) : "";
     }
-    var nextIsSolo = seq.length && settings.inst.elettrica.on &&
-      ((idx + 1 < seq.length && (idx + 1) % 4 === 3) || idx + 1 === seq.length ||
-       (settings.mode === "seguimi" && remaining() === 4));
-    els.warn.textContent = settings.mode === "seguimi" ? "Assolo finale tra 1 accordo" : "Assolo finale tra 1 battuta";
+    var nextIsSolo = seq.length && settings.inst.elettrica.on && idx + 1 === seq.length;
+    els.warn.textContent = "Chiusura finale: elettrica sull'ultimo accordo";
     els.warn.classList.toggle("hidden", !(((playing || followActive) && nextIsSolo && !isFinalNow)));
     var label = playing ? "❚❚ Pausa" : (paused ? "▶ Riprendi" : "▶ Play");
     els.playBtn.textContent = label;
@@ -1298,7 +1398,7 @@
         updateUi();
       } else if (followActive && lastTriggerAt) {
         /* seguimi: countdown stimato sul tempo rilevato */
-        var elapsed = (performance.now() - lastTriggerAt) / 1000;
+        var elapsed = (nowMs() - lastTriggerAt) / 1000;
         barProgress = Math.min(1, elapsed / estBarDur());
         barBeat = Math.min(3, Math.floor(barProgress * 4));
         highlightPosition();
@@ -1329,6 +1429,23 @@
           : "Nessun accordo tra parentesi quadre in questo brano.");
       }
       updateUi();
+    }
+    /* cambio trasposizione/capotasto/notazione a banda aperta:
+       riaggancia subito forma mostrata, highlight e suono reale */
+    var tKey = appShift() + ":" + appCapo() + ":" + appNotation();
+    if (tKey !== lastTonalityKey) {
+      var first = lastTonalityKey === "";
+      lastTonalityKey = tKey;
+      occMap = []; occSeqKey = ""; highlightedIndex = -2;
+      if (!first && panelOpen() && seq.length) {
+        setStatus("Tonalità aggiornata: forma " + chordName(seq[followPos]) +
+          (appCapo() > 0 ? " col capo " + appCapo() : "") +
+          ", suona " + soundingName(seq[followPos]) + ". Banda e ascolto sul suono reale.");
+        resetVote();
+        if (followActive && samplesLoaded) triggerPosition();
+        highlightPosition();
+        updateUi();
+      }
     }
     return true;
   }
@@ -1396,14 +1513,35 @@
     setMode: setMode,
     /* hook di test non visibile: simula il riconoscimento microfono */
     _test: {
+      /* simulazione frame microfono con orologio virtuale:
+         frames = [{token, margin, cur, next, level, onset, dt}] */
+      simulate: function (frames) {
+        ensureCtx();
+        if (!followActive) followActive = true;
+        var advances = 0;
+        frames.forEach(function (f) {
+          testClockOffset += (f.dt == null ? 130 : f.dt);
+          if (f.level != null && f.level < 0.018) { resetVote(); prevMicLevel = f.level; return; }
+          var ev = { margin: f.margin || 0, cur: f.cur || 0, next: f.next || 0, onset: !!f.onset };
+          if (processDetection(f.token, f.conf == null ? 0.5 + ev.margin * 1.8 : f.conf,
+              f.level == null ? 0.08 : f.level, ev)) advances++;
+        });
+        return { advances: advances, followPos: followPos };
+      },
+      advanceClock: function (ms) { testClockOffset += ms; return nowMs(); },
       injectChord: function (token, conf) {
         ensureCtx();
         if (!followActive) followActive = true; /* ascolto simulato, senza microfono */
-        var advanced = false;
-        for (var i = 0; i < 4; i++) advanced = processDetection(token, conf == null ? 0.92 : conf, 0.08) || advanced;
-        return { advanced: advanced, followPos: followPos };
+        testClockOffset += 1600; /* oltre tempo minimo e blanking */
+        var frames = [];
+        for (var i = 0; i < 8; i++)
+          frames.push({ token: token, margin: 0.35, cur: 0.35, next: 0.75, level: 0.08, onset: i === 0, dt: 130 });
+        var r = this.simulate(frames);
+        return { advanced: r.advances > 0, followPos: followPos };
       },
-      setPosition: function (pos) { ensureCtx(); setPosition(pos, "test"); }
+      setPosition: function (pos) { ensureCtx(); setPosition(pos, "test"); },
+      names: function (token) { return { forma: chordName(token), suona: soundingName(token) }; },
+      intervals: function (token) { var p = parseChordB(token); return p ? intervals(p.suffix) : null; }
     },
     onSongChange: function () { syncSong(); },
     getState: function () {
@@ -1421,12 +1559,21 @@
         counters: JSON.parse(JSON.stringify(counters)),
         rms: rms(),
         mode: settings.mode, followPos: followPos, followActive: followActive,
+        shift: appShift(), capo: appCapo(), displayShift: displayShift(),
+        soundingShift: soundingShift(),
+        displayChordAtPos: seq.length ? chordName(seq[followPos]) : null,
+        soundingChordAtPos: seq.length ? soundingName(seq[followPos]) : null,
         sheetVisible: !!(sheet && !sheet.classList.contains("hidden")),
         miniVisible: !!(mini && !mini.classList.contains("hidden")),
         countInBeat: countInBeat, barBeat: barBeat, barProgress: barProgress,
         highlightedIndex: highlightedIndex,
         detectedName: detectedName, detectedConf: detectedConf, micLevel: micLevel,
         estBarDur: estBarDur(), remaining: seq.length ? remaining() : null,
+        followDebug: { voteCount: voteCount, voteKey: voteKey, margin: lastMargin,
+          curScore: lastCurScore, nextScore: lastNextScore,
+          sinceAdvanceMs: lastAdvanceAt ? Math.round(nowMs() - lastAdvanceAt) : null,
+          sinceOnsetMs: lastOnsetAt ? Math.round(nowMs() - lastOnsetAt) : null,
+          minPosMs: Math.round(minPosMs()) },
         seqWords: seqWords.slice()
       };
     }

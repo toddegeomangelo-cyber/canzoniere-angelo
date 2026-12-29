@@ -18,6 +18,8 @@ setTheme(document.documentElement.dataset.theme);
 /* ---------- accordi: trasposizione e notazione ---------- */
 const IT_ROOTS = ["Do","Do#","Re","Re#","Mi","Fa","Fa#","Sol","Sol#","La","La#","Si"];
 const EN_ROOTS = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+const IT_FLAT = ["Do","Reb","Re","Mib","Mi","Fa","Solb","Sol","Lab","La","Sib","Si"];
+const EN_FLAT = ["C","Db","D","Eb","E","F","Gb","G","Ab","A","Bb","B"];
 const IT_INDEX = { "Do":0,"Re":2,"Mi":4,"Fa":5,"Sol":7,"La":9,"Si":11 };
 const EN_INDEX = { "C":0,"D":2,"E":4,"F":5,"G":7,"A":9,"B":11 };
 function parseChord(token) {
@@ -31,8 +33,8 @@ function parseChord(token) {
     bass = parseRoot(slash[1]);
     if (!bass || bass.suffix) return null;
   }
-  return { semi: main.semi, suffix: main.suffix, italian: main.italian,
-           bassSemi: bass ? bass.semi : null };
+  return { semi: main.semi, suffix: main.suffix, italian: main.italian, acc: main.acc,
+           bassSemi: bass ? bass.semi : null, bassAcc: bass ? bass.acc : "" };
 }
 function parseRoot(part) {
   let m = part.match(/^(Do|Re|Mi|Fa|Sol|La|Si)(#|b)?(.*)$/);
@@ -42,7 +44,7 @@ function parseRoot(part) {
     if (m[2] === "b") semi -= 1;
     const suffix = m[3] || "";
     if (!validSuffix(suffix)) return null;
-    return { semi: ((semi % 12) + 12) % 12, suffix, italian: true };
+    return { semi: ((semi % 12) + 12) % 12, suffix, italian: true, acc: m[2] || "" };
   }
   m = part.match(/^([A-G])(#|b)?(.*)$/);
   if (m) {
@@ -51,22 +53,30 @@ function parseRoot(part) {
     if (m[2] === "b") semi -= 1;
     const suffix = m[3] || "";
     if (!validSuffix(suffix)) return null;
-    return { semi: ((semi % 12) + 12) % 12, suffix, italian: false };
+    return { semi: ((semi % 12) + 12) % 12, suffix, italian: false, acc: m[2] || "" };
   }
   return null;
 }
 function validSuffix(s) {
-  return /^(m|maj|min|dim|aug|sus|add)?\d{0,2}(\/\d)?(sus\d|add\d{1,2})?\+?$/.test(s)
-      || /^(7\+|maj7|m7|m9|9|11|13|6|69|5|4|2|ø7?|°7?)$/.test(s)
+  return /^(m|maj|min|dim|aug|sus|add|dd)?\d{0,2}(\/\d)?(sus\d|add\d{1,2})?\+?$/.test(s)
+      || /^(7\+|maj7|m7\+|m7|m9|9|11|13|6|69|5|4|2|-|-7|ø7?|°7?)$/.test(s)
       || s === "" || s === "m" || s === "7" || s === "7/4" || s === "sus4" || s === "sus2";
 }
 function renderChord(token, shift, notation) {
   const p = parseChord(token);
   if (!p) return token;
+  /* grafia vera: Mib resta Mib (non Re#), Sib/Lab/Reb idem;
+     trasponendo si resta in bemolle se l'originale e' bemolle o si scende */
+  if (shift === 0 && notation === "orig") return token;
   const italian = notation === "it" ? true : notation === "en" ? false : p.italian;
-  const roots = italian ? IT_ROOTS : EN_ROOTS;
+  const roots = italian ? ((p.acc === "b" || shift < 0) ? IT_FLAT : IT_ROOTS)
+                        : ((p.acc === "b" || shift < 0) ? EN_FLAT : EN_ROOTS);
   let out = roots[(((p.semi + shift) % 12) + 12) % 12] + p.suffix;
-  if (p.bassSemi !== null) out += "/" + roots[(((p.bassSemi + shift) % 12) + 12) % 12];
+  if (p.bassSemi !== null) {
+    const broots = italian ? ((p.bassAcc === "b" || shift < 0) ? IT_FLAT : IT_ROOTS)
+                           : ((p.bassAcc === "b" || shift < 0) ? EN_FLAT : EN_ROOTS);
+    out += "/" + broots[(((p.bassSemi + shift) % 12) + 12) % 12];
+  }
   return out;
 }
 function isChordLine(line) {
