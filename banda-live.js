@@ -16,7 +16,7 @@
    API standard (AudioContext, decodeAudioData, fetch, localStorage):
    funziona su iPhone Safari, Chrome e Firefox su Windows. */
 (function () {
-  var VERSION = "20261229-1130";
+  var VERSION = "20261229-1145";
   var LS_KEY = "canzoniere-banda-live-v3"; /* v3: basso/piano/elettrica nuovi, mix rifatto */
 
   var INSTRUMENTS = [
@@ -961,40 +961,59 @@
     /* estensione inclusa: Rem e Rem7 sono posizioni diverse nel brano */
     return p ? ((p.semi + appShift()) % 12) + ":" + p.suffix.replace(/^min/, "m") : "?";
   }
-  /* Nucleo di avanzamento, usato sia dal microfono sia dal test iniettato.
-     Finestra attesa ~8 posizioni avanti; salto indietro tollerato con
-     più voti (ripetizioni); stesso accordo = resto qui. */
+  /* Nucleo di avanzamento STABILE (29/12/2026, Lalo: «gli accordi
+     saltano righe»): la posizione avanza SOLO di un accordo alla volta,
+     mai salti avanti di piu posizioni e mai salti indietro automatici
+     (indietro solo a mano o toccando l'accordo nel testo). Servono
+     3 rilevamenti consecutivi dello stesso prossimo accordo, confidenza
+     alta e un tempo minimo sulla posizione corrente: un rilevamento
+     sporco o il suono della banda stessa non possono far saltare righe. */
   function processDetection(token, confidence, level) {
     detectedName = chordName(token); detectedConf = confidence; micLevel = level;
-    if (!seq.length || confidence < 0.45) {
-      if (level > 0.02 && confidence < 0.45) {
+    if (!seq.length || confidence < 0.52) {
+      if (level > 0.02 && confidence < 0.52) {
         if (!uncertainSince) uncertainSince = performance.now();
         else if (performance.now() - uncertainSince > 2500)
           setStatus("Posizione incerta: sento suonare ma non riconosco bene l'accordo, resto su " +
             chordName(seq[followPos]) + ". Correggimi con Avanti/Indietro o tocca l'accordo nel testo.");
       }
+      voteKey = null; voteCount = 0;
       updateDetectedUi();
       return false;
     }
     uncertainSince = 0;
     var key = chordKey(token);
-    if (key === chordKey(seq[followPos])) { voteKey = null; voteCount = 0; updateDetectedUi(); return false; }
-    var target = -1, back = false;
-    for (var i = followPos + 1; i <= Math.min(seq.length - 1, followPos + 8); i++)
-      if (chordKey(seq[i]) === key) { target = i; break; }
-    if (target < 0)
-      for (var j = followPos - 1; j >= Math.max(0, followPos - 8); j--)
-        if (chordKey(seq[j]) === key) { target = j; back = true; break; }
-    if (target < 0) { updateDetectedUi(); return false; }
-    if (voteKey === target) voteCount++; else { voteKey = target; voteCount = 1; }
-    var needed = back ? 4 : 2;
+    if (key === chordKey(seq[followPos])) {
+      voteKey = null; voteCount = 0;
+      /* stesso accordo ripetuto in sequenza: avanzo di uno solo dopo
+         circa una battuta su questa posizione, mai prima */
+      if (followPos + 1 < seq.length && chordKey(seq[followPos + 1]) === key &&
+          lastAdvanceAt && performance.now() - lastAdvanceAt > estBarDur() * 900) {
+        setPosition(followPos + 1, "microfono");
+        return true;
+      }
+      updateDetectedUi(); return false;
+    }
+    var nextPos = followPos + 1;
+    if (nextPos >= seq.length || key !== chordKey(seq[nextPos])) {
+      /* accordo diverso dal prossimo atteso: resto qui, niente salti */
+      voteKey = null; voteCount = 0;
+      updateDetectedUi();
+      return false;
+    }
+    /* tempo minimo sulla posizione: niente avanzamenti a raffica */
+    var dwellMs = Math.min(1400, Math.max(650, estBarDur() * 320));
+    if (lastAdvanceAt && performance.now() - lastAdvanceAt < dwellMs) {
+      updateDetectedUi();
+      return false;
+    }
+    if (voteKey === nextPos) voteCount++; else { voteKey = nextPos; voteCount = 1; }
     updateDetectedUi();
-    if (voteCount < needed) return false;
-    setPosition(target, "microfono");
+    if (voteCount < 3) return false;
+    setPosition(nextPos, "microfono");
     if (remaining() > 0)
       setStatus("Ti seguo: sei su " + chordName(seq[followPos]) + " (" + (followPos + 1) + " di " + seq.length + ")" +
-        (seqWords[followPos] ? " su «" + seqWords[followPos] + "»" : "") +
-        (back ? " — salto indietro riconosciuto." : "."));
+        (seqWords[followPos] ? " su «" + seqWords[followPos] + "»" : "") + ".");
     return true;
   }
   function updateDetectedUi() {
@@ -1043,7 +1062,9 @@
     micLevel = data.level;
     if (data.level < 0.012) { updateDetectedUi(); return; }
     var seen = {}, best = null, bestScore = 0, second = 0;
-    var from = Math.max(0, followPos - 8), to = Math.min(seq.length - 1, followPos + 8);
+    /* solo accordo corrente e prossimo: nessun candidato lontano puo
+       far saltare la posizione di righe */
+    var from = followPos, to = Math.min(seq.length - 1, followPos + 1);
     for (var i = from; i <= to; i++) {
       var k = chordKey(seq[i]);
       if (seen[k]) continue;
@@ -1053,6 +1074,11 @@
       else if (sc > second) second = sc;
     }
     if (!best) return;
+    /* isteresi: se l'accordo corrente suona quasi quanto il migliore,
+       resto sul corrente (la banda stessa si sente nel microfono) */
+    var curScore = templateScore(data.chroma, seq[followPos]);
+    if (chordKey(best) !== chordKey(seq[followPos]) && curScore >= bestScore - 0.09)
+      best = seq[followPos];
     var conf = Math.max(0, Math.min(1, bestScore - Math.max(0, second - 0.25)));
     processDetection(best, conf, data.level);
   }
@@ -1158,8 +1184,8 @@
       var scrollerEl = document.getElementById("scroller");
       if (scrollerEl && (playing || followActive)) {
         var r = here.getBoundingClientRect(), sr = scrollerEl.getBoundingClientRect();
-        if (r.top < sr.top + 70 || r.bottom > sr.bottom - 190)
-          here.scrollIntoView({ block: "center", behavior: "smooth" });
+        if (r.top < sr.top + 40 || r.bottom > sr.bottom - 60)
+          here.scrollIntoView({ block: "nearest", behavior: "smooth" });
       }
     }
     if (next && next !== here) next.classList.add("banda-nextseg");
