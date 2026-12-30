@@ -592,3 +592,25 @@ body.gk-open{overflow:hidden}
   .banda-mini .banda-gk-big{flex:1 1 44%;width:auto}
 }
 @media print{.guitaraoke,.guitaraoke-open-btn{display:none!important}}
+
+/* ---------- Correggi accordi (tasto di Lalo, 30/12/2026) ---------- */
+.correggi-btn{background:var(--accent);color:var(--darktext);border-color:var(--accent);
+  font-weight:800;font-size:1.08rem;padding:.85rem 1.5rem;
+  box-shadow:0 6px 22px color-mix(in oklch,var(--accent) 45%,transparent)}
+.correggi-btn:hover{filter:brightness(1.08);border-color:var(--gold)}
+.correggi-btn.is-edited{background:var(--gold);border-color:var(--gold)}
+.edited-mark{color:var(--gold);font-family:Geist,sans-serif;font-size:.78em;font-weight:700;white-space:nowrap}
+.edit-card{width:min(1120px,100%)}
+.edit-grid{display:grid;grid-template-columns:1fr 1fr;gap:1rem;align-items:start;margin-top:.4rem}
+.edit-grid textarea{margin:0;min-height:340px;width:100%;background:var(--surface2);color:var(--text);
+  border:1px solid var(--border);border-radius:16px;padding:1rem;
+  font-family:"Geist Mono",monospace;font-size:.92rem;line-height:1.5}
+.edit-preview-wrap{min-width:0}
+.edit-preview-title{font-size:.78rem;letter-spacing:.22em;text-transform:uppercase;color:var(--gold);
+  font-weight:700;margin:.1rem 0 .5rem}
+.edit-preview{background:var(--surface2);border:1px solid var(--border);border-radius:16px;
+  padding:1rem;max-height:56vh;overflow:auto}
+.edit-actions{flex-wrap:wrap;margin-top:.9rem}
+.edit-actions .chip{white-space:nowrap}
+@media(max-width:860px){.edit-grid{grid-template-columns:1fr}.edit-preview{max-height:38vh}}
+@media print{.correggi-btn,#exportEditBtn{display:none!important}}

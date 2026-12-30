@@ -86,7 +86,7 @@ function isChordLine(line) {
 }
 
 /* ---------- dati e stato (chiavi localStorage esistenti, non azzerate) ---------- */
-const ASSET_VERSION = "20261230-2030-annocheverra";
+const ASSET_VERSION = "20261230-2115-correggiaccordi";
 let SONGS = [];
 let dataReady = false;
 let dataPopulated = false;
@@ -334,7 +334,7 @@ function renderList() {
     <li><button class="songcard" data-id="${s.id}">
       <span class="note-c" aria-hidden="true">♪</span>
       <span class="mid">
-        <span class="t">${esc(s.title)}${favorites.has(s.id) ? ' <span class="star">★</span>' : ""}</span>
+        <span class="t">${esc(s.title)}${favorites.has(s.id) ? ' <span class="star">★</span>' : ""}${edits[s.id] !== undefined ? ' <span class="edited-mark">✏️ tua</span>' : ""}</span>
         <span class="a">${esc(s.artist)}</span>
       </span>
       ${s.keyName ? `<span class="k">${esc(s.keyName)}</span>` : ""}
@@ -512,15 +512,10 @@ $("capoPills").addEventListener("click", (e) => {
   renderCapoPills(); renderBody();
 });
 
-function renderBody() {
-  if (!current) return;
+function buildBodyHTML(text) {
   const effShift = shift - capoSel;
-  $("transLabel").textContent = shift === 0 ? "Tonalità originale"
-    : "Trasposta " + (shift > 0 ? "+" : "") + shift + (Math.abs(shift) === 1 ? " semitono" : " semitoni");
-  $("pillTrans").textContent = shift === 0 ? "originale" : (shift > 0 ? "+" : "") + shift + " semitoni";
-  document.documentElement.style.setProperty("--fontscale", fontScale);
   const used = [];
-  const lines = String(bodyOf(current)).split("\n");
+  const lines = String(text ?? "").split("\n");
   const html = lines.map((line) => {
     if (!line.trim()) return '<div class="blank"></div>';
     if (!line.includes("[") && isChordLine(line)) {
@@ -539,19 +534,8 @@ function renderBody() {
         return `<p class="line section">${esc(t)}</p>`;
       return `<p class="line">${esc(line)}</p>`;
     }
-    /* Ogni parola è un segmento a sé con l'accordo ancorato sopra:
-       se il segmento contenesse tutta la frase fino all'accordo dopo,
-       a una colonna o con font grande la frase andrebbe a capo dentro
-       il segmento e gli accordi seguenti cadrebbero sulla parola
-       sbagliata. Parola per parola, l'accordo resta sopra la sua parola
-       a qualsiasi larghezza e l'a-capo avviene tra le parole. */
     const parts = line.split(/\[([^\]]+)\]/);
-    /* Unità indivisibili parola+accordo. Un accordo senza parola dopo
-       (fine verso: «...non mi va [Mim]») NON diventa un segmento vuoto
-       libero: da solo andava a capo sotto la riga precedente. Viene
-       legato all'ultima parola in un blocco nowrap, così se non c'è
-       spazio si spostano insieme parola e accordo, mai l'accordo solo. */
-    const units = []; // {html, spaceBefore, tail}
+    const units = [];
     let pending = [];
     let spaceBefore = false;
     const pushTail = () => {
@@ -560,8 +544,8 @@ function renderBody() {
         html: `<span class="seg"><span class="ch">${esc(pending.join(" "))}</span>&nbsp;</span>` });
       pending = [];
     };
-    const emitWords = (text) => {
-      for (const tok of text.split(/(\s+)/)) {
+    const emitWords = (text2) => {
+      for (const tok of text2.split(/(\s+)/)) {
         if (!tok) continue;
         if (/^\s+$/.test(tok)) { pushTail(); spaceBefore = true; }
         else {
@@ -584,7 +568,6 @@ function renderBody() {
       const u = units[i];
       if (u.spaceBefore && out) out += " ";
       if (u.tail && !out && units[i + 1]) {
-        /* accordo iniziale senza parola prima: legato alla parola dopo */
         let bind = u.html;
         const nx = units[++i];
         if (nx.spaceBefore) bind += " ";
@@ -601,9 +584,19 @@ function renderBody() {
     }
     return `<p class="line">${out}</p>`;
   }).join("");
-  $("songBody").innerHTML = html;
-  $("chordPills").innerHTML = used.map((c) => `<span class="pill">${esc(c)}</span>`).join("");
+  return { html, used };
+}
+function renderBody() {
+  if (!current) return;
+  $("transLabel").textContent = shift === 0 ? "Tonalità originale"
+    : "Trasposta " + (shift > 0 ? "+" : "") + shift + (Math.abs(shift) === 1 ? " semitono" : " semitoni");
+  $("pillTrans").textContent = shift === 0 ? "originale" : (shift > 0 ? "+" : "") + shift + " semitoni";
+  document.documentElement.style.setProperty("--fontscale", fontScale);
+  const built = buildBodyHTML(bodyOf(current));
+  $("songBody").innerHTML = built.html;
+  $("chordPills").innerHTML = built.used.map((c) => `<span class="pill">${esc(c)}</span>`).join("");
   reserveChordSpace();
+  updateEditedUI();
   updateThumb();
 }
 // L'accordo è in posizione assoluta sopra la sillaba: senza riservare spazio,
@@ -612,9 +605,11 @@ function renderBody() {
 // minima del suo segmento: l'ancoraggio resta sulla parola giusta, il testo
 // dopo si sposta quel tanto che basta a non far sovrapporre gli accordi.
 const measureCanvas = document.createElement("canvas");
-function reserveChordSpace() {
+function reserveChordSpace() { reserveChordSpaceFor($("songBody")); }
+function reserveChordSpaceFor(container) {
+  if (!container) return;
   const ctx = measureCanvas.getContext("2d");
-  for (const ch of $("songBody").querySelectorAll(".seg .ch")) {
+  for (const ch of container.querySelectorAll(".seg .ch")) {
     if (!ch.textContent) continue;
     ctx.font = getComputedStyle(ch).font;
     const w = Math.ceil(ctx.measureText(ch.textContent).width) + 4;
@@ -692,27 +687,91 @@ for (const seg of [$("notationSeg"), $("notationSeg2")])
     b.addEventListener("click", () => setNotation(b.dataset.notation));
 $("notation").addEventListener("change", () => setNotation($("notation").value));
 
-/* ---------- modifica testo (locale) ---------- */
+/* ---------- correggi accordi (versione di Lalo, locale) ---------- */
+function isEdited(song) { return !!(song && edits[song.id] !== undefined); }
+function updateEditedUI() {
+  const ed = isEdited(current);
+  const pill = $("editedPill"); if (pill) pill.classList.toggle("hidden", !ed);
+  const exp = $("exportEditBtn"); if (exp) exp.classList.toggle("hidden", !ed);
+  const btn = $("editBtn");
+  if (btn) {
+    btn.classList.toggle("is-edited", ed);
+    btn.textContent = ed ? "✏️ Correggi accordi · tua versione" : "✏️ Correggi accordi";
+  }
+}
+function renderEditPreview() {
+  if (!current) return;
+  const pv = $("editPreview");
+  pv.innerHTML = buildBodyHTML($("editArea").value).html;
+  pv.classList.toggle("one-col", cols === "1");
+  pv.classList.toggle("two-col", cols === "2");
+  document.documentElement.style.setProperty("--fontscale", fontScale);
+  reserveChordSpaceFor(pv);
+}
 $("editBtn").addEventListener("click", () => {
   if (!current) return;
+  $("editSongName").textContent = "«" + current.title + "»" + (current.artist ? " di " + current.artist : "");
   $("editArea").value = bodyOf(current);
+  $("editStatus").textContent = isEdited(current)
+    ? "Questo brano ha già la tua versione: è quella che vedi e che stai correggendo." : "";
   $("editModal").classList.remove("hidden");
+  renderEditPreview();
+  $("editArea").focus();
 });
+$("editArea").addEventListener("input", renderEditPreview);
 $("editCancel").addEventListener("click", () => $("editModal").classList.add("hidden"));
+function saveEdits() { localStorage.setItem("canzoniere-edits", JSON.stringify(edits)); }
 $("editSave").addEventListener("click", () => {
   if (!current) return;
-  edits[current.id] = $("editArea").value;
-  localStorage.setItem("canzoniere-edits", JSON.stringify(edits));
+  const val = $("editArea").value;
+  if (val === (current.body || "")) delete edits[current.id];
+  else edits[current.id] = val;
+  saveEdits();
   $("editModal").classList.add("hidden");
-  renderCapoPills(); renderBody();
+  renderCapoPills(); renderBody(); renderList();
 });
 $("editReset").addEventListener("click", () => {
   if (!current) return;
   delete edits[current.id];
-  localStorage.setItem("canzoniere-edits", JSON.stringify(edits));
+  saveEdits();
   $("editArea").value = current.body || "";
-  renderCapoPills(); renderBody();
+  $("editStatus").textContent = "Originale ripristinato: premi Salva e il brano torna com'era.";
+  renderEditPreview();
+  renderCapoPills(); renderBody(); renderList();
 });
+function downloadFile(name, content, type) {
+  const blob = new Blob([content], { type });
+  const url = URL.createObjectURL(blob);
+  const aEl = document.createElement("a");
+  aEl.href = url; aEl.download = name;
+  document.body.appendChild(aEl); aEl.click(); aEl.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+function exportEdited(format) {
+  if (!current) return;
+  const modalOpen = !$("editModal").classList.contains("hidden");
+  const body = modalOpen ? $("editArea").value : bodyOf(current);
+  const slug = norm(current.title).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || String(current.id);
+  if (format === "json") {
+    const payload = {
+      tipo: "correzione-canzoniere-lalo",
+      id: current.id, title: current.title, artist: current.artist || "",
+      year: current.year || null, keyName: current.keyName || null,
+      body, modificataDa: "Lalo", esportataIl: new Date().toISOString(),
+    };
+    downloadFile("correzione-" + current.id + "-" + slug + ".json",
+      JSON.stringify(payload, null, 2), "application/json");
+  } else {
+    const head = current.title + " — " + (current.artist || "") +
+      (current.year ? " (" + current.year + ")" : "") +
+      (current.keyName ? " · Tonalità " + current.keyName : "") +
+      "\nScheda corretta da Lalo\n\n";
+    downloadFile("correzione-" + current.id + "-" + slug + ".txt", head + body, "text/plain");
+  }
+}
+$("editExport").addEventListener("click", () => exportEdited("json"));
+$("editExportTxt").addEventListener("click", () => exportEdited("txt"));
+$("exportEditBtn").addEventListener("click", () => exportEdited("json"));
 
 /* ---------- scorrimento automatico ---------- */
 let scrolling = false;

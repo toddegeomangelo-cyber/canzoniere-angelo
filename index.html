@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://api.fontshare.com/v2/css?f[]=boska@500,700,500i,700i&display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261230-2030-annocheverra">
+<link rel="stylesheet" href="style.css?v=20261230-2115-correggiaccordi">
 </head>
 <body>
 <div class="glow glow-a" aria-hidden="true"></div>
@@ -228,7 +228,8 @@
       <button id="favBtn" class="chip" aria-pressed="false">☆ Preferiti</button>
       <button id="addSetlistBtn" class="chip">+ Scaletta</button>
       <button id="printBtn" class="chip">Stampa</button>
-      <button id="editBtn" class="chip">Modifica testo</button>
+      <button id="editBtn" class="chip correggi-btn">✏️ Correggi accordi</button>
+      <button id="exportEditBtn" class="chip hidden">⬇ Esporta la tua correzione</button>
       <button id="bandaBtn" class="chip banda-open-btn">▶ Accompagna / Banda Live · BASE MIDI · BASE YOUTUBE</button>
       <button id="guitaraokeBtn" class="chip guitaraoke-open-btn">🎤 GUITARAOKE · testo grande a tempo</button>
     </div>
@@ -239,6 +240,7 @@
       <div class="glasspills">
         <span class="glasspill">Trasposizione <strong id="pillTrans">originale</strong></span>
         <span class="glasspill">Capotasto <strong id="pillCapo">niente</strong></span>
+        <span class="glasspill hidden" id="editedPill">✏️ <strong>Modificata da te</strong></span>
       </div>
     </div>
 
@@ -309,20 +311,29 @@
   <button id="topBtn" class="chip">In cima</button>
 </div>
 
-<div id="editModal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Modifica testo">
-  <div class="modal-card">
-    <h3>Modifica testo</h3>
-    <p class="toolnote">La modifica resta salvata in questo browser. Gli accordi vanno tra parentesi quadre prima della parola: [Do]parola.</p>
-    <textarea id="editArea" rows="16" spellcheck="false"></textarea>
-    <div class="toolrow">
+<div id="editModal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Correggi accordi">
+  <div class="modal-card edit-card">
+    <h3>✏️ Correggi accordi</h3>
+    <p class="toolnote">Qui metti a posto tu gli accordi di <strong id="editSongName"></strong>: sposta o cambia gli accordi tra parentesi quadre, che stanno subito prima della parola giusta — esempio: [Do]parola. Sotto (o accanto) vedi subito l&rsquo;anteprima, come apparir&agrave; nel brano. Quando premi <strong>Salva</strong>, la tua versione diventa quella che vedi e suoni in questo browser e resta anche ricaricando la pagina. Con <strong>Scarica scheda</strong> la mandi ad Auri, che la pubblica per tutti.</p>
+    <div class="edit-grid">
+      <textarea id="editArea" rows="18" spellcheck="false" aria-label="Testo e accordi da correggere"></textarea>
+      <div class="edit-preview-wrap">
+        <p class="edit-preview-title">Anteprima — come la vedrai nel brano</p>
+        <div id="editPreview" class="songbody edit-preview"></div>
+      </div>
+    </div>
+    <div class="toolrow edit-actions">
       <button id="editSave" class="searchbtn">Salva</button>
+      <button id="editExport" class="chip">⬇ Scarica scheda (JSON)</button>
+      <button id="editExportTxt" class="chip">⬇ Scarica testo</button>
       <button id="editReset" class="chip">Ripristina originale</button>
       <button id="editCancel" class="chip">Annulla</button>
     </div>
+    <p class="toolnote" id="editStatus"></p>
   </div>
 </div>
 
-<script src="app.js?v=20261230-2030-annocheverra"></script>
-<script src="banda-live.js?v=20261230-2030-annocheverra"></script>
+<script src="app.js?v=20261230-2115-correggiaccordi"></script>
+<script src="banda-live.js?v=20261230-2115-correggiaccordi"></script>
 </body>
 </html>
