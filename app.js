@@ -86,7 +86,7 @@ function isChordLine(line) {
 }
 
 /* ---------- dati e stato (chiavi localStorage esistenti, non azzerate) ---------- */
-const ASSET_VERSION = "20261230-150807";
+const ASSET_VERSION = "20261230-1512-bind";
 let SONGS = [];
 let dataReady = false;
 let dataPopulated = false;
@@ -546,20 +546,28 @@ function renderBody() {
        sbagliata. Parola per parola, l'accordo resta sopra la sua parola
        a qualsiasi larghezza e l'a-capo avviene tra le parole. */
     const parts = line.split(/\[([^\]]+)\]/);
-    let out = "";
+    /* Unità indivisibili parola+accordo. Un accordo senza parola dopo
+       (fine verso: «...non mi va [Mim]») NON diventa un segmento vuoto
+       libero: da solo andava a capo sotto la riga precedente. Viene
+       legato all'ultima parola in un blocco nowrap, così se non c'è
+       spazio si spostano insieme parola e accordo, mai l'accordo solo. */
+    const units = []; // {html, spaceBefore, tail}
     let pending = [];
+    let spaceBefore = false;
+    const pushTail = () => {
+      if (!pending.length) return;
+      units.push({ tail: true, spaceBefore: false,
+        html: `<span class="seg"><span class="ch">${esc(pending.join(" "))}</span>&nbsp;</span>` });
+      pending = [];
+    };
     const emitWords = (text) => {
       for (const tok of text.split(/(\s+)/)) {
         if (!tok) continue;
-        if (/^\s+$/.test(tok)) {
-          if (pending.length) {
-            out += `<span class="seg"><span class="ch">${esc(pending.join(" "))}</span>&nbsp;</span>`;
-            pending = [];
-          }
-          out += esc(tok);
-        } else {
-          out += `<span class="seg"><span class="ch">${esc(pending.join(" "))}</span>${esc(tok)}</span>`;
-          pending = [];
+        if (/^\s+$/.test(tok)) { pushTail(); spaceBefore = true; }
+        else {
+          units.push({ tail: false, spaceBefore,
+            html: `<span class="seg"><span class="ch">${esc(pending.join(" "))}</span>${esc(tok)}</span>` });
+          pending = []; spaceBefore = false;
         }
       }
     };
@@ -570,8 +578,27 @@ function renderBody() {
       pending.push(chord);
       emitWords(parts[i + 1] ?? "");
     }
-    if (pending.length)
-      out += `<span class="seg"><span class="ch">${esc(pending.join(" "))}</span>&nbsp;</span>`;
+    pushTail();
+    let out = "";
+    for (let i = 0; i < units.length; i++) {
+      const u = units[i];
+      if (u.spaceBefore && out) out += " ";
+      if (u.tail && !out && units[i + 1]) {
+        /* accordo iniziale senza parola prima: legato alla parola dopo */
+        let bind = u.html;
+        const nx = units[++i];
+        if (nx.spaceBefore) bind += " ";
+        bind += nx.html;
+        while (units[i + 1] && units[i + 1].tail) bind += units[++i].html;
+        out += `<span class="bind">${bind}</span>`;
+      } else if (u.tail) {
+        out += u.html;
+      } else if (units[i + 1] && units[i + 1].tail) {
+        let bind = u.html;
+        while (units[i + 1] && units[i + 1].tail) bind += units[++i].html;
+        out += `<span class="bind">${bind}</span>`;
+      } else out += u.html;
+    }
     return `<p class="line">${out}</p>`;
   }).join("");
   $("songBody").innerHTML = html;
