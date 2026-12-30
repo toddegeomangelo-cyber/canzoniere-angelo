@@ -605,6 +605,30 @@ body.gk-open{overflow:hidden}
 .edit-grid textarea{margin:0;min-height:340px;width:100%;background:var(--surface2);color:var(--text);
   border:1px solid var(--border);border-radius:16px;padding:1rem;
   font-family:"Geist Mono",monospace;font-size:.92rem;line-height:1.5}
+/* editor a due righe: accordi sopra le parole, senza parentesi */
+.ed-wrap{min-width:0}
+.ed-toolbar{display:flex;flex-direction:column;gap:.5rem;margin-bottom:.6rem}
+.ed-toolbar input{background:var(--surface2);color:var(--text);border:1px solid var(--border);
+  border-radius:12px;padding:.6rem .8rem;font-family:"Geist Mono",monospace;font-size:.95rem;width:100%}
+.ed-tools{display:flex;flex-wrap:wrap;gap:.4rem}
+.ed-selinfo{margin:0;font-size:.85rem;color:var(--gold);font-weight:600;min-height:1.2em}
+.ed-sheet{background:var(--surface2);border:1px solid var(--border);border-radius:16px;
+  padding:1rem;min-height:340px;max-height:56vh;overflow:auto;outline:none;
+  font-family:"Geist Mono",monospace;font-size:15px}
+.ed-sheet:focus{border-color:var(--accent)}
+.ed-line{margin-bottom:.5em;min-width:max-content}
+.ed-blank{line-height:.7}
+.ed-raw{white-space:pre;color:var(--muted,#999);font-size:.86em;padding:.15em 0}
+.ed-chordrow{position:relative;height:1.45em}
+.ed-chip{position:absolute;top:0;color:var(--chord);font-weight:700;white-space:nowrap;
+  cursor:grab;padding:.05em .18em;border-radius:7px;touch-action:none;user-select:none;-webkit-user-select:none}
+.ed-chip:hover{background:color-mix(in oklch,var(--accent) 25%,transparent)}
+.ed-chip.sel{background:var(--accent);color:var(--darktext);cursor:grabbing}
+.ed-textrow{white-space:pre;line-height:1.35;cursor:text;color:var(--text)}
+.ed-rename{position:absolute;top:-.15em;width:7ch;background:var(--surface);color:var(--text);
+  border:1px solid var(--accent);border-radius:7px;font:inherit;font-weight:700;padding:.05em .18em;z-index:3}
+.ed-textedit{width:100%;background:var(--surface);color:var(--text);border:1px solid var(--accent);
+  border-radius:7px;font:inherit;padding:.05em .18em}
 .edit-preview-wrap{min-width:0}
 .edit-preview-title{font-size:.78rem;letter-spacing:.22em;text-transform:uppercase;color:var(--gold);
   font-weight:700;margin:.1rem 0 .5rem}

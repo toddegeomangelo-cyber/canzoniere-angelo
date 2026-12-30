@@ -86,7 +86,7 @@ function isChordLine(line) {
 }
 
 /* ---------- dati e stato (chiavi localStorage esistenti, non azzerate) ---------- */
-const ASSET_VERSION = "20261230-2100-blocco148-audio";
+const ASSET_VERSION = "20261230-2215-editor-sopra";
 let SONGS = [];
 let dataReady = false;
 let dataPopulated = false;
@@ -687,7 +687,11 @@ for (const seg of [$("notationSeg"), $("notationSeg2")])
     b.addEventListener("click", () => setNotation(b.dataset.notation));
 $("notation").addEventListener("change", () => setNotation($("notation").value));
 
-/* ---------- correggi accordi (versione di Lalo, locale) ---------- */
+/* ---------- correggi accordi (versione di Lalo, locale) ----------
+   Editor a due righe: gli accordi stanno SOPRA le parole, senza
+   parentesi. Lalo li trascina o li sposta con le frecce; al Salva
+   vengono convertiti nel formato interno [Accordo]parola, che e'
+   quello che capisce il motore (trasposizione, capotasto, Banda). */
 function isEdited(song) { return !!(song && edits[song.id] !== undefined); }
 function updateEditedUI() {
   const ed = isEdited(current);
@@ -699,31 +703,314 @@ function updateEditedUI() {
     btn.textContent = ed ? "✏️ Correggi accordi · tua versione" : "✏️ Correggi accordi";
   }
 }
+
+/* ----- modello editor: righe {kind, text, chords:[{name, col}]} ----- */
+let edLines = [];
+let edSel = null; // {li, chord} riferimento all'oggetto accordo scelto
+function edParseBody(text) {
+  return String(text ?? "").split("\n").map((raw) => {
+    if (!raw.trim()) return { kind: "blank", text: "", chords: [] };
+    if (!raw.includes("[")) return { kind: "raw", text: raw, chords: [] };
+    const parts = raw.split(/\[([^\]]+)\]/);
+    let txt = "";
+    const chords = [];
+    let pending = [];
+    const flush = (seg) => {
+      for (const name of pending) chords.push({ name, col: txt.length });
+      pending = [];
+      txt += seg;
+    };
+    flush(parts[0] || "");
+    for (let i = 1; i < parts.length; i += 2) {
+      pending.push(parts[i]);
+      flush(parts[i + 1] ?? "");
+    }
+    return { kind: "lyric", text: txt, chords };
+  });
+}
+function edSerializeLine(L) {
+  if (L.kind !== "lyric") return L.text;
+  const cs = [...L.chords].sort((a, b) => a.col - b.col);
+  let out = "";
+  let ci = 0;
+  const emit = (upto) => {
+    while (ci < cs.length && cs[ci].col <= upto) { out += "[" + cs[ci].name + "]"; ci++; }
+  };
+  for (let i = 0; i < L.text.length; i++) { emit(i); out += L.text[i]; }
+  emit(L.text.length);
+  return out;
+}
+function edSerialize() { return edLines.map(edSerializeLine).join("\n"); }
+
+/* ----- misura carattere (font monospace dell'editor) ----- */
+let edChW = 9;
+function edMeasure() {
+  const probe = document.createElement("span");
+  probe.style.cssText = "font-family:'Geist Mono',monospace;font-size:15px;visibility:hidden;position:absolute;white-space:pre";
+  probe.textContent = "0123456789";
+  document.body.appendChild(probe);
+  edChW = probe.getBoundingClientRect().width / 10 || 9;
+  probe.remove();
+}
+
+/* ----- disegno dell'editor ----- */
+function edDisplayCols(L) {
+  /* colonne di visualizzazione: gli accordi vicini non si sovrappongono */
+  const sorted = [...L.chords].sort((a, b) => a.col - b.col);
+  let nextFree = 0;
+  const map = new Map();
+  for (const c of sorted) {
+    const d = Math.max(c.col, nextFree);
+    map.set(c, d);
+    nextFree = d + c.name.length + 1;
+  }
+  return map;
+}
+function edRender() {
+  const sheet = $("edSheet");
+  sheet.innerHTML = "";
+  edLines.forEach((L, li) => {
+    const div = document.createElement("div");
+    div.className = "ed-line";
+    div.dataset.li = li;
+    if (L.kind === "blank") {
+      div.classList.add("ed-blank");
+      div.innerHTML = "&nbsp;";
+    } else if (L.kind === "raw") {
+      div.classList.add("ed-raw");
+      div.textContent = L.text;
+      div.title = "Riga fissa (intestazione o accordi a parte): non si sposta da qui";
+    } else {
+      const disp = edDisplayCols(L);
+      const row = document.createElement("div");
+      row.className = "ed-chordrow";
+      for (const c of L.chords) {
+        const chip = document.createElement("span");
+        chip.className = "ed-chip" + (edSel && edSel.chord === c ? " sel" : "");
+        chip.textContent = c.name;
+        chip.style.left = (disp.get(c) * edChW) + "px";
+        chip.dataset.li = li;
+        chip._chord = c;
+        row.appendChild(chip);
+      }
+      const trow = document.createElement("div");
+      trow.className = "ed-textrow";
+      trow.textContent = L.text === "" ? " " : L.text;
+      trow.dataset.li = li;
+      div.appendChild(row);
+      div.appendChild(trow);
+    }
+    sheet.appendChild(div);
+  });
+  edUpdateSelInfo();
+  renderEditPreview();
+}
+function edUpdateSelInfo() {
+  const info = $("edSelInfo");
+  if (!info) return;
+  if (edSel && edSel.chord) {
+    const L = edLines[edSel.li];
+    const word = (L.text.slice(edSel.chord.col).match(/^\S+/) || [""])[0];
+    info.textContent = "Scelto: " + edSel.chord.name + (word ? " — sta sopra «" + word + "»" : " — sta in fondo alla riga");
+  } else {
+    info.textContent = "Nessun accordo scelto: tocca un accordo per sceglierlo.";
+  }
+}
 function renderEditPreview() {
   if (!current) return;
   const pv = $("editPreview");
-  pv.innerHTML = buildBodyHTML($("editArea").value).html;
+  pv.innerHTML = buildBodyHTML(edSerialize()).html;
   pv.classList.toggle("one-col", cols === "1");
   pv.classList.toggle("two-col", cols === "2");
   document.documentElement.style.setProperty("--fontscale", fontScale);
   reserveChordSpaceFor(pv);
 }
+
+/* ----- spostamenti ----- */
+function edWordStarts(L) {
+  const out = [];
+  for (let i = 0; i < L.text.length; i++)
+    if (L.text[i] !== " " && (i === 0 || L.text[i - 1] === " ")) out.push(i);
+  return out;
+}
+function edMoveSelected(delta, byWord) {
+  if (!edSel || !edSel.chord) return;
+  const L = edLines[edSel.li];
+  const c = edSel.chord;
+  let col = c.col;
+  if (byWord) {
+    const starts = edWordStarts(L);
+    if (delta < 0) {
+      const prev = [...starts].reverse().find((s) => s < col);
+      col = prev !== undefined ? prev : 0;
+    } else {
+      const next = starts.find((s) => s > col);
+      col = next !== undefined ? next : L.text.length;
+    }
+  } else {
+    col = Math.max(0, Math.min(L.text.length, col + delta));
+  }
+  c.col = col;
+  edRender();
+}
+function edColFromEvent(e, el) {
+  const r = el.getBoundingClientRect();
+  return Math.max(0, Math.round((e.clientX - r.left) / edChW));
+}
+
+/* ----- eventi editor ----- */
+function edInitEvents() {
+  const sheet = $("edSheet");
+  let drag = null;
+  sheet.addEventListener("pointerdown", (e) => {
+    const chip = e.target.closest(".ed-chip");
+    if (chip) {
+      edSel = { li: Number(chip.dataset.li), chord: chip._chord };
+      drag = { chip, chord: chip._chord, li: edSel.li, startX: e.clientX, startCol: chip._chord.col, moved: false };
+      chip.setPointerCapture(e.pointerId);
+      edRenderSoftSel();
+      e.preventDefault();
+      return;
+    }
+    const trow = e.target.closest(".ed-textrow");
+    const crow = e.target.closest(".ed-chordrow");
+    const rowEl = trow || crow;
+    if (rowEl) {
+      const li = Number(rowEl.dataset.li);
+      const L = edLines[li];
+      if (!L || L.kind !== "lyric") return;
+      const col = Math.min(edColFromEvent(e, rowEl), L.text.length);
+      const newName = $("edNewChord").value.trim();
+      if (newName) {
+        const c = { name: newName, col };
+        L.chords.push(c);
+        edSel = { li, chord: c };
+        $("edNewChord").value = "";
+        edRender();
+      } else if (edSel && edSel.chord && edSel.li === li) {
+        edSel.chord.col = col;
+        edRender();
+      } else {
+        /* tocco su una riga senza accordo scelto: scegli il piu' vicino */
+        let best = null;
+        for (const c of L.chords)
+          if (!best || Math.abs(c.col - col) < Math.abs(best.col - col)) best = c;
+        if (best) { edSel = { li, chord: best }; edRender(); }
+      }
+    }
+  });
+  sheet.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.startX;
+    if (Math.abs(dx) > 2) drag.moved = true;
+    const L = edLines[drag.li];
+    const col = Math.max(0, Math.min(L.text.length, drag.startCol + Math.round(dx / edChW)));
+    drag.chip.style.left = (col * edChW) + "px";
+    drag.pendingCol = col;
+  });
+  sheet.addEventListener("pointerup", () => {
+    if (!drag) return;
+    if (drag.moved && drag.pendingCol !== undefined) {
+      drag.chord.col = drag.pendingCol;
+      edRender();
+    }
+    drag = null;
+  });
+  sheet.addEventListener("pointercancel", () => { drag = null; });
+  sheet.addEventListener("dblclick", (e) => {
+    const chip = e.target.closest(".ed-chip");
+    if (chip) { edSel = { li: Number(chip.dataset.li), chord: chip._chord }; edRenameSelected(); return; }
+    const trow = e.target.closest(".ed-textrow");
+    if (trow) edEditLineText(Number(trow.dataset.li), trow);
+  });
+  sheet.addEventListener("keydown", (e) => {
+    if (e.target.tagName === "INPUT") return;
+    if (e.key === "ArrowLeft") { edMoveSelected(-1, e.altKey); e.preventDefault(); }
+    else if (e.key === "ArrowRight") { edMoveSelected(1, e.altKey); e.preventDefault(); }
+    else if (e.key === "Delete" || e.key === "Backspace") { edDeleteSelected(); e.preventDefault(); }
+  });
+  $("edMoveL").addEventListener("click", () => edMoveSelected(-1, false));
+  $("edMoveR").addEventListener("click", () => edMoveSelected(1, false));
+  $("edMoveWL").addEventListener("click", () => edMoveSelected(-1, true));
+  $("edMoveWR").addEventListener("click", () => edMoveSelected(1, true));
+  $("edRename").addEventListener("click", edRenameSelected);
+  $("edDelete").addEventListener("click", edDeleteSelected);
+}
+function edRenderSoftSel() {
+  for (const chip of $("edSheet").querySelectorAll(".ed-chip"))
+    chip.classList.toggle("sel", !!(edSel && chip._chord === edSel.chord));
+  edUpdateSelInfo();
+}
+function edRenameSelected() {
+  if (!edSel || !edSel.chord) return;
+  const chip = [...$("edSheet").querySelectorAll(".ed-chip")].find((c) => c._chord === edSel.chord);
+  if (!chip) return;
+  const input = document.createElement("input");
+  input.className = "ed-rename";
+  input.value = edSel.chord.name;
+  input.style.left = chip.style.left;
+  chip.replaceWith(input);
+  input.focus();
+  input.select();
+  const commit = () => {
+    const v = input.value.trim();
+    if (v) edSel.chord.name = v;
+    edRender();
+  };
+  input.addEventListener("blur", commit);
+  input.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") input.blur();
+    if (ev.key === "Escape") { input.value = edSel.chord.name; input.blur(); }
+    ev.stopPropagation();
+  });
+}
+function edDeleteSelected() {
+  if (!edSel || !edSel.chord) return;
+  const L = edLines[edSel.li];
+  L.chords = L.chords.filter((c) => c !== edSel.chord);
+  edSel = null;
+  edRender();
+}
+function edEditLineText(li, trow) {
+  const L = edLines[li];
+  if (!L || L.kind !== "lyric") return;
+  const input = document.createElement("input");
+  input.className = "ed-textedit";
+  input.value = L.text;
+  trow.replaceWith(input);
+  input.focus();
+  const commit = () => {
+    L.text = input.value;
+    for (const c of L.chords) c.col = Math.min(c.col, L.text.length);
+    edRender();
+  };
+  input.addEventListener("blur", commit);
+  input.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") input.blur();
+    if (ev.key === "Escape") { input.value = L.text; input.blur(); }
+    ev.stopPropagation();
+  });
+}
+
+/* ----- apertura, salvataggio, ripristino, export ----- */
 $("editBtn").addEventListener("click", () => {
   if (!current) return;
   $("editSongName").textContent = "«" + current.title + "»" + (current.artist ? " di " + current.artist : "");
-  $("editArea").value = bodyOf(current);
+  edLines = edParseBody(bodyOf(current));
+  edSel = null;
+  $("edNewChord").value = "";
   $("editStatus").textContent = isEdited(current)
     ? "Questo brano ha già la tua versione: è quella che vedi e che stai correggendo." : "";
   $("editModal").classList.remove("hidden");
-  renderEditPreview();
-  $("editArea").focus();
+  edMeasure();
+  edRender();
+  $("edSheet").focus();
 });
-$("editArea").addEventListener("input", renderEditPreview);
 $("editCancel").addEventListener("click", () => $("editModal").classList.add("hidden"));
 function saveEdits() { localStorage.setItem("canzoniere-edits", JSON.stringify(edits)); }
 $("editSave").addEventListener("click", () => {
   if (!current) return;
-  const val = $("editArea").value;
+  const val = edSerialize();
   if (val === (current.body || "")) delete edits[current.id];
   else edits[current.id] = val;
   saveEdits();
@@ -734,9 +1021,10 @@ $("editReset").addEventListener("click", () => {
   if (!current) return;
   delete edits[current.id];
   saveEdits();
-  $("editArea").value = current.body || "";
-  $("editStatus").textContent = "Originale ripristinato: premi Salva e il brano torna com'era.";
-  renderEditPreview();
+  edLines = edParseBody(current.body || "");
+  edSel = null;
+  $("editStatus").textContent = "Originale ripristinato: questa è di nuovo la versione di partenza.";
+  edRender();
   renderCapoPills(); renderBody(); renderList();
 });
 function downloadFile(name, content, type) {
@@ -750,7 +1038,7 @@ function downloadFile(name, content, type) {
 function exportEdited(format) {
   if (!current) return;
   const modalOpen = !$("editModal").classList.contains("hidden");
-  const body = modalOpen ? $("editArea").value : bodyOf(current);
+  const body = modalOpen ? edSerialize() : bodyOf(current);
   const slug = norm(current.title).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || String(current.id);
   if (format === "json") {
     const payload = {
@@ -772,6 +1060,7 @@ function exportEdited(format) {
 $("editExport").addEventListener("click", () => exportEdited("json"));
 $("editExportTxt").addEventListener("click", () => exportEdited("txt"));
 $("exportEditBtn").addEventListener("click", () => exportEdited("json"));
+edInitEvents();
 
 /* ---------- scorrimento automatico ---------- */
 let scrolling = false;
