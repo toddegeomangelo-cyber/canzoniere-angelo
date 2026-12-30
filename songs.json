@@ -5520,23 +5520,6 @@
   }
  },
  {
-  "id": 346,
-  "title": "L'ultima luna",
-  "artist": "Lucio Dalla",
-  "year": 1979,
-  "keyName": "C",
-  "incomplete": false,
-  "favorite": false,
-  "body": "[C] [Ab7] [G7]\n[F7+]La settima [C]luna     era [F7+]quella del luna park [C]\n[F7+]Lo scimmione si [C]aggirava     dalla giostra [F7+]al bar [C]\n[C7]Mentre l'angelo di Dio [F]bestemmiava  facendo sforzi di petto [C]\n[C7]Grandi muscoli e poca carne   povero [F]angelo benedetto [C] [F7+] [C]\n[F7+]La sesta [C]luna    era [F7+]il cuore di un disgraziato [C]\n[F7+]Che, maledetto il giorno che era nato   ma [C]rideva sempre [F7+] [C]\n[C7]Da anni non vedeva le lenzuola con le mani [F]sporche di carbone [C]\n[C7]Toccava il culo ad una signora,       [F]E rideva e toccava, sembrava lui il padrone [C]\n[F7+]La quinta luna          [C][F7+]fece paura a tutti [C]\n[F7+]Era la testa di un signore    [C]Che con la [F7+]morte vicino giocava a biliardino [C]\n[C7]Era grande ed elegante, ne [F]giovane ne vecchio  forse  malato [C]\n[C7]Sicuramente era malato [F]perche' perdeva sangue da un orecchio [C] [F7+] [C]\n[F7+]La quarta luna  [C]era [F7+]quella dei prigionieri [C]Che camminando    [F7+]seguivano [C]le rotaie [F7+]del treno [C]\n[C7]Avevano i piedi [F]insanguinati  e le mani e le mani senza guanti [C]\n[C7]Non preoccupatevi, il cielo e' sereno, oggi non ce ne sono [F]piu' tanti [C]\n[F7+]La terza [C]luna     [F7+]uscirono tutti a [C]guardarla\n[F7+]Era cosi' [C]grande  che [F7+]piu' di qualcuno penso' al Padre Eterno [C]\n[C7]Sospesero i giochi e si spensero le [F]luci comincio' l'inverno [C]\n[C7]Perche' quella sera, quella notte  [F]ritorno' l'inferno [C] [F7+] [C]\n[F7+]La seconda luna     [C]porto' la [F7+]disperazione tra gli zingari [C]\n[F7+]Qualcuno [C]addirittura    si [F7+]amputo' un dito [C]\n[C7]Andarono in banca a far qualche [F]operazione, ma che confusione [C]\n[C7]La maggior parte prese cani e figli [F]e corse alla stazione [C] [F7+] [C]\n[F7+]L'ultima [C]luna   [F7+]la vide solo un bimbo appena nato [C]\n[F7+]Aveva occhi tondi e neri e fondi e non [C]piangeva  sempre [F7+] [C]\n[C7]Con grandi ali prese la luna tra le [F]mani e volo' via [C]\n[C7]E volo' [F]via  e volo' via, era l'uomo di domani [C] [F7+] [C]",
-  "settings": {
-   "capo": 0,
-   "shift": 0,
-   "fontScale": 1,
-   "scrollSpeed": 28
-  },
-  "note": "duplicato di id 352 L'ultima luna (versione migliore): fusione/eliminazione da ok di Lalo"
- },
- {
   "id": 347,
   "title": "L'ultimo grido della notte",
   "artist": "Thegiornalisti",
@@ -8683,22 +8666,6 @@
   "incomplete": false,
   "favorite": false,
   "body": "Intro: [Do] [Lam] [Do] [Lam]\n[Do]Nella sera che schiarisce, mentre il cielo si scurisce\n[Lam]Nei rumori della strada, quando il sabato si esce\n[Do]Dentro l'eco tra i palazzi vuoti, nelle strade con le buche\n[Lam]Coi soldati lungo il fiume, belle porte senza case\n[Fa]Ho sentito il tuo respiro [Fam]dentro al mio\n[Mim]E [Fa] [Sol]sono stato felice e non avevo paura di niente\n[Do]Alla corte del Re Sole, fucilato di aggettivi\n[Lam]Con la testa nella ghigliottina, dalla parte dei cattivi\n[Do]Senza credito e allo sbando, soldi in nero e contrabbando\n[Lam]Nei deserti di altre vite, mai vissute, mai capite\n[Fa]Ho sentito il tuo respiro [Fam]dentro al mio\n[Mim]E [Fa] [Sol]sono stato felice e non avevo paura di niente\n[Fa]Perché le cose passano [Do]e l'amore invece resta\n[Rem]E mi piace quel momento [Do]alla fine di una festa\n[Fa]Quando tutti se ne vanno [Do]e la musica si abbassa\n[Rem]E per terra [Mim]vetri rotti e [Fa]carta straccia\n[Fa]E [Do]si resta a parlare mentre fuori esce il sole\n[Sol]E tu mi vieni in mente e non ho più paura di niente\n[Lam]E non ho più paura di niente\n[Do]A scambiare due parole con il mio torturatore\n[Lam]Con un sigaro cubano poco prima di morire\n[Fa]Ho [Fam]sentito il tuo sangue dentro al mio\n[Mim]E [Fa] [Sol]sono stato felice e non avevo paura di niente\n[Fa]Perché le cose passano [Do]e l'amore invece resta\n[Rem]E mi piace quel momento [Do]alla fine di una festa\n[Fa]Quando tutti se ne vanno [Do]e la musica si abbassa\n[Rem]E per terra [Mim]vetri rotti e [Fa]carta straccia\n[Fa]E [Do]mi guardo un po' intorno mentre fuori esce il giorno\n[Sol]E tu mi vieni in mente e non ho più paura di niente\n[Lam]E non ho più paura di niente, [Do]e non ho più paura di niente\n[Lam]Paura di niente\n[Fa]E [Do]mi guardo un po' intorno mentre fuori esce il giorno\n[Sol]E tu mi vieni in mente e non ho più paura di niente\n[Do] [Lam]",
-  "settings": {
-   "capo": 0,
-   "shift": 0,
-   "fontScale": 1,
-   "scrollSpeed": 28
-  }
- },
- {
-  "id": 544,
-  "title": "Pazza",
-  "artist": "Loredana Bertè",
-  "year": 2024,
-  "keyName": "Fa",
-  "incomplete": false,
-  "favorite": false,
-  "body": "[Fa]\n\nSono [Fa]sempre la ragazza Che per poco già s'incazza Amarmi non è facile [Rem]\nPurtroppo [Sib]io mi conosco Ok ti capisco [La]Se anche [Do]tu te ne andrai via da [Fa]me\n[La]Col cuore che ho spremuto come un dentifricio  E nella testa fuochi [Rem]d'artificio\n[Sib]Adesso vado dritta ad ogni bivio Va bene, sono pazza, [Solm]che c'è? Che c'è\nIo sono [Fa]pazzo di me, di me E voglio gridarlo ancora [Rem]\nNon ho bisogno di [Sib]chi mi perdona [Solm]io,  faccio da solo, [Do]da solo [Fa]\nE sono [Fa]pazzo di me Sì, perché mi sono odiato abbastanza [Rem]\nPrima ti dicono: [Sib]\"Basta, sei pazzo\" e [Solm]poi Poi ti fanno (stop)santo [Fa]\nIo [Fa]cammino nella giungla Con gli stivaletti a punta E ballo sulle vipere [Rem]\nNon mi fa [Sib]male la coscienza E mi faccio una carezza [La]perché non [Do]riesco a chiederle [Fa]\n[La]Col cuore ti ho sprеmuto come un dentifricio   E nella tеsta fuochi [Rem]d'artificio\n[Sib]Adesso vado dritta ad ogni bivio Va bene, sono [Solm]pazzo, che c'è? Che c'è\n[Fa]Io sono pazza di me, di me E voglio gridarlo ancora [Rem]\nNon ho bisogno di [Sib]chi mi perdona [Solm]io,faccio da solo, da [Do]solo [Fa]\nE sono [Fa]pazzo di me Sì, perché mi sono odiato abbastanza [Rem]\nPrima ti dicono: [Sib]\"Basta, sei pazzo\" e [Solm]poi Poi ti fanno santa [Fa]\n[Rem][Do]Scusa [Fa]se ti ho fatto male Forse non [Sib]sono normale, è un forse [Solm]\nIo sono [Fa]pazzo di me, di me E voglio gridarlo ancora [Rem]\nNon ho bisogno di [Sib]chi mi perdona [Solm]io, faccio da solo, [Do]da solo [Fa]\nE sono [Fa]pazzo di me Sì, perché mi sono odiato abbastanza [Rem]\nPrima ti dicono: [Sib]\"Basta, sei pazzo\" e [Solm]poi Poi ti fanno santa [Fa]",
   "settings": {
    "capo": 0,
    "shift": 0,
@@ -14356,23 +14323,6 @@
    "scrollSpeed": 28
   },
   "capo": 0
- },
- {
-  "id": 903,
-  "title": "Non sopravvivere",
-  "artist": "Giulio Casale",
-  "year": 2005,
-  "keyName": "Rem",
-  "favorite": false,
-  "body": "[Rem]C'è la luna e [Lam]tu pensi di [Rem]andare\n[Sol]C'è la luna e i [Do]falò, c'è senz'altro il [Mim]mestiere di [Lam]vivere\nMa è proprio [Rem]questo che non fa [Sol]sorridere\n[Do]E che non [Sol]voglio [Lam]scrivere [Rem]Vedi solo buio, com'è fitto il [Sol]buio\n[Do]In questo [Mim]teatro [Lam]d'autore solo un vero attore [Rem]trova un buon sapore [Sol]Amoore [Si]\n[Re]Io voglio che [Sim]tu sia un [Do]avvento un mistero un miraggio un [La]oltraggio al [Re]presente\ncosì [Sim]deludente [Do]tutto preso a disfare o a fare del [La]crimine un [Re]vivere\n[Rem]Non sopravvivere [Re]Non [Rem]sopravvivere [Re] [Rem]\nC'è la [Lam]luna e ora pensi di [Rem]stare\n[Sol]a mirare i [Do]falò celebrando il [Mim]coraggio di [Lam]vivere\nCosì duro e [Rem]fiero che non puoi descrivere e [Sol]ora non sai [Do]decidere [Mim] [Lam]\nVedi solo [Rem]buio Non ti è dolce il [Sol]buio?\n[Do]è tutto [Mim]teatro [Lam]interiore, solo un vero attore [Rem]lascia un buon odore [Sol]Amooore [Si]\n[Re]Voglio che tu [Sim]sia un [Do]avvento un mistero un miraggio un [La]oltraggio al [Re]presente\ncosì [Sim]deprimente [Do]tutto preso a disfare o a fare del [La]crimine un [Re]vivere\n[Rem]Non sopravvivere [Re]Non [Rem]sopravvivere [Re]...\nVedi solo [Rem]buio Non ti è dolce il [Sol]buio?\n[Do]è tutto [Mim]teatro [Lam]interiore, solo un vero attore [Rem]lascia un buon odore [Sol]Amoooreee [Si]\n[Re]Io voglio che [Sim]tu sia un [Do]avvento un mistero un miraggio un [La]oltraggio al [Re]presente\ncosì [Sim]deprimente [Do]tutto preso a disfare o a fare del [La]crimine un [Re]vivere\n[Rem]Dovremo vivere [Re]Un [Rem]vero vivere [Re]",
-  "settings": {
-   "capo": 0,
-   "shift": 0,
-   "fontScale": 1,
-   "scrollSpeed": 28
-  },
-  "capo": 0,
-  "note": "titolo provvisorio da verificare — stesso brano di id 105 Cara giovane vergine (doppione, da fondere con ok di Lalo)"
  },
  {
   "id": 904,
