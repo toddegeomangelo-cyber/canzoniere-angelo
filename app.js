@@ -86,7 +86,7 @@ function isChordLine(line) {
 }
 
 /* ---------- dati e stato (chiavi localStorage esistenti, non azzerate) ---------- */
-const ASSET_VERSION = "20261230-2215-editor-sopra";
+const ASSET_VERSION = "20261230-2230-editor-righe-accordi";
 let SONGS = [];
 let dataReady = false;
 let dataPopulated = false;
@@ -704,13 +704,53 @@ function updateEditedUI() {
   }
 }
 
-/* ----- modello editor: righe {kind, text, chords:[{name, col}]} ----- */
+/* ----- modello editor: righe {kind, text, chords:[{name, col}]} -----
+   kind "chords": riga di SOLI accordi (intro/interludio/finale/strumentale),
+   scritta senza parentesi quadre, anche in maiuscole italiane (LA7, SIb6,
+   REm7/9). text e' una riga virtuale di spazi lunga quanto serve: le col
+   degli accordi sono le posizioni vere nella riga, la spaziatura si
+   conserva al Salva ricostruendo la riga dalle posizioni. */
 let edLines = [];
 let edSel = null; // {li, chord} riferimento all'oggetto accordo scelto
+const ED_LABELS = /^(intro|interludio|finale|outro|strumentale|assolo|solo|ritornello|strofa|ponte|bridge)$/i;
+function edLooseChord(tok) {
+  const t = String(tok || "").replace(/[:|,]$/, "");
+  if (!t) return false;
+  if (parseChord(t) || /^x\d+$/i.test(t) || t === "|" || t === "||") return true;
+  /* notazione italiana maiuscola, che parseChord non riconosce:
+     DO RE MI FA SOL LA SI + eventuale #/b + suffisso (7, m7/9, 6, 4, 7+...) */
+  return /^(DO|RE|MI|FA|SOL|LA|SI)(#|b)?[A-Za-z0-9+°ø]*(\/[A-Za-z0-9#b]+)?$/.test(t)
+      || /^([A-G])(#|b)?[A-Za-z0-9+°ø]*(\/[A-Za-z0-9#b]+)?$/.test(t);
+}
+function edChordTokens(raw) {
+  /* token con posizione; null se la riga non e' di soli accordi */
+  const toks = [];
+  for (const m of raw.matchAll(/\S+/g)) toks.push({ name: m[0], col: m.index });
+  if (!toks.length) return null;
+  let start = 0;
+  let prefix = "";
+  const first = toks[0].name.replace(/:$/, "");
+  if (toks.length > 1 && ED_LABELS.test(first)) {
+    prefix = raw.slice(0, toks[1].col);
+    start = 1;
+  }
+  const rest = toks.slice(start);
+  if (!rest.length) return null;
+  if (rest.length === 1 && /^(DO|RE|MI|FA|SOL|LA|SI|[A-G])$/.test(rest[0].name.replace(/[:|,]$/, ""))) return null;
+  if (!rest.every((t) => edLooseChord(t.name))) return null;
+  return { prefix, chords: rest.map((t) => ({ name: t.name, col: t.col })) };
+}
 function edParseBody(text) {
   return String(text ?? "").split("\n").map((raw) => {
     if (!raw.trim()) return { kind: "blank", text: "", chords: [] };
-    if (!raw.includes("[")) return { kind: "raw", text: raw, chords: [] };
+    if (!raw.includes("[")) {
+      const cl = edChordTokens(raw);
+      if (cl) {
+        const width = raw.length + 24; /* margine per spostare/aggiungere */
+        return { kind: "chords", text: " ".repeat(width), prefix: cl.prefix, chords: cl.chords };
+      }
+      return { kind: "raw", text: raw, chords: [] };
+    }
     const parts = raw.split(/\[([^\]]+)\]/);
     let txt = "";
     const chords = [];
@@ -725,10 +765,39 @@ function edParseBody(text) {
       pending.push(parts[i]);
       flush(parts[i + 1] ?? "");
     }
+    /* accordi in coda alla riga (righe di soli accordi tra parentesi, o
+       «Interludio: [La] [Re]»): nelle schede stanno schiacciati uno
+       sull'altro; nell'editor li allarghiamo con la loro spaziatura,
+       cosi' si possono trascinare uno per uno e al Salva la spaziatura
+       resta. Gli accordi ancorati a una parola non si toccano. */
+    const trail = txt.match(/\s+$/);
+    if (trail) {
+      const trailStart = txt.length - trail[0].length;
+      const before = txt.slice(0, trailStart).trim();
+      /* allarga solo le righe che sono SOLO accordi (testo vuoto) o
+         etichetta + accordi: nelle righe cantate gli accordi di coda si
+         spostano gia' lungo tutta la riga, e la scheda resta identica */
+      const labelOnly = before === "" || (before.length <= 16 && /[:\-]$/.test(before)) || ED_LABELS.test(before.replace(/:$/, ""));
+      const tail = chords.filter((c) => c.col >= trailStart).sort((a, b) => a.col - b.col);
+      if (tail.length && labelOnly) {
+        let col = trailStart;
+        for (const c of tail) { c.col = col; col += c.name.length + 2; }
+        if (txt.length < col) txt = txt.padEnd(col - 2, " ");
+      }
+    }
     return { kind: "lyric", text: txt, chords };
   });
 }
 function edSerializeLine(L) {
+  if (L.kind === "chords") {
+    let out = L.prefix || "";
+    for (const c of [...L.chords].sort((a, b) => a.col - b.col)) {
+      if (out.length < c.col) out = out.padEnd(c.col, " ");
+      else if (out.length > c.col) out += " ";
+      out += c.name;
+    }
+    return out;
+  }
   if (L.kind !== "lyric") return L.text;
   const cs = [...L.chords].sort((a, b) => a.col - b.col);
   let out = "";
@@ -780,6 +849,27 @@ function edRender() {
       div.classList.add("ed-raw");
       div.textContent = L.text;
       div.title = "Riga fissa (intestazione o accordi a parte): non si sposta da qui";
+    } else if (L.kind === "chords") {
+      div.classList.add("ed-chordsline");
+      const disp = edDisplayCols(L);
+      const row = document.createElement("div");
+      row.className = "ed-chordrow";
+      row.dataset.li = li;
+      for (const c of L.chords) {
+        const chip = document.createElement("span");
+        chip.className = "ed-chip" + (edSel && edSel.chord === c ? " sel" : "");
+        chip.textContent = c.name;
+        chip.style.left = (disp.get(c) * edChW) + "px";
+        chip.dataset.li = li;
+        chip._chord = c;
+        row.appendChild(chip);
+      }
+      const trow = document.createElement("div");
+      trow.className = "ed-textrow ed-baseline";
+      trow.textContent = (L.prefix || "") + "· · · riga di soli accordi: trascina gli accordi lungo la riga · · ·";
+      trow.dataset.li = li;
+      div.appendChild(row);
+      div.appendChild(trow);
     } else {
       const disp = edDisplayCols(L);
       const row = document.createElement("div");
@@ -810,8 +900,12 @@ function edUpdateSelInfo() {
   if (!info) return;
   if (edSel && edSel.chord) {
     const L = edLines[edSel.li];
-    const word = (L.text.slice(edSel.chord.col).match(/^\S+/) || [""])[0];
-    info.textContent = "Scelto: " + edSel.chord.name + (word ? " — sta sopra «" + word + "»" : " — sta in fondo alla riga");
+    if (L.kind === "chords") {
+      info.textContent = "Scelto: " + edSel.chord.name + " — riga di soli accordi (intro/strumentale), posizione " + (edSel.chord.col + 1);
+    } else {
+      const word = (L.text.slice(edSel.chord.col).match(/^\S+/) || [""])[0];
+      info.textContent = "Scelto: " + edSel.chord.name + (word ? " — sta sopra «" + word + "»" : " — sta in fondo alla riga");
+    }
   } else {
     info.textContent = "Nessun accordo scelto: tocca un accordo per sceglierlo.";
   }
@@ -838,7 +932,17 @@ function edMoveSelected(delta, byWord) {
   const L = edLines[edSel.li];
   const c = edSel.chord;
   let col = c.col;
-  if (byWord) {
+  if (byWord && L.kind === "chords") {
+    /* sulle righe di soli accordi «Parola» salta all'accordo vicino */
+    const cols = [...new Set(L.chords.map((x) => x.col))].sort((a, b) => a - b);
+    if (delta < 0) {
+      const prev = [...cols].reverse().find((s) => s < col);
+      col = prev !== undefined ? prev : 0;
+    } else {
+      const next = cols.find((s) => s > col);
+      col = next !== undefined ? next : Math.min(L.text.length, col + 8);
+    }
+  } else if (byWord) {
     const starts = edWordStarts(L);
     if (delta < 0) {
       const prev = [...starts].reverse().find((s) => s < col);
@@ -878,7 +982,7 @@ function edInitEvents() {
     if (rowEl) {
       const li = Number(rowEl.dataset.li);
       const L = edLines[li];
-      if (!L || L.kind !== "lyric") return;
+      if (!L || (L.kind !== "lyric" && L.kind !== "chords")) return;
       const col = Math.min(edColFromEvent(e, rowEl), L.text.length);
       const newName = $("edNewChord").value.trim();
       if (newName) {
@@ -1008,10 +1112,28 @@ $("editBtn").addEventListener("click", () => {
 });
 $("editCancel").addEventListener("click", () => $("editModal").classList.add("hidden"));
 function saveEdits() { localStorage.setItem("canzoniere-edits", JSON.stringify(edits)); }
+/* confronto «a senso»: sulle righe di soli accordi l'editor allarga la
+   spaziatura per far trascinare gli accordi; se Lalo non ha toccato
+   niente, Salva non deve creare una «tua versione» solo per gli spazi */
+function edCanonical(body) {
+  return String(body ?? "").split("\n").map((raw) => {
+    const cl = raw.includes("[") ? null : edChordTokens(raw);
+    /* righe di soli accordi senza parentesi: le posizioni SONO il
+       contenuto (stanno sopra la riga cantata sotto), vanno confrontate */
+    if (cl) return (cl.prefix || "") + cl.chords.map((c) => c.name + "@" + c.col).join(" ");
+    if (raw.includes("[")) {
+      const txt = raw.replace(/\[[^\]]+\]/g, "").trim();
+      const names = [...raw.matchAll(/\[([^\]]+)\]/g)].map((m) => m[1]);
+      const labelOnly = txt === "" || (txt.length <= 16 && /[:\-]$/.test(txt)) || ED_LABELS.test(txt.replace(/:$/, ""));
+      if (labelOnly) return txt + " " + names.join(" ");
+    }
+    return raw.replace(/\s+$/, "");
+  }).join("\n");
+}
 $("editSave").addEventListener("click", () => {
   if (!current) return;
   const val = edSerialize();
-  if (val === (current.body || "")) delete edits[current.id];
+  if (edCanonical(val) === edCanonical(current.body || "")) delete edits[current.id];
   else edits[current.id] = val;
   saveEdits();
   $("editModal").classList.add("hidden");

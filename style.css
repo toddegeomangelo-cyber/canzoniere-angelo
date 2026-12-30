@@ -625,6 +625,7 @@ body.gk-open{overflow:hidden}
 .ed-chip:hover{background:color-mix(in oklch,var(--accent) 25%,transparent)}
 .ed-chip.sel{background:var(--accent);color:var(--darktext);cursor:grabbing}
 .ed-textrow{white-space:pre;line-height:1.35;cursor:text;color:var(--text)}
+.ed-baseline{color:var(--muted,#999);font-size:.8em;cursor:ew-resize;letter-spacing:.02em}
 .ed-rename{position:absolute;top:-.15em;width:7ch;background:var(--surface);color:var(--text);
   border:1px solid var(--accent);border-radius:7px;font:inherit;font-weight:700;padding:.05em .18em;z-index:3}
 .ed-textedit{width:100%;background:var(--surface);color:var(--text);border:1px solid var(--accent);
