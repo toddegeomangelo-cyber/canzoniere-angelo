@@ -86,7 +86,7 @@ function isChordLine(line) {
 }
 
 /* ---------- dati e stato (chiavi localStorage esistenti, non azzerate) ---------- */
-const ASSET_VERSION = "20261231-1700-futuro287cache";
+const ASSET_VERSION = "20261231-1545-blocco159";
 let SONGS = [];
 let dataReady = false;
 let dataPopulated = false;
